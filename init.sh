@@ -60,7 +60,7 @@ FREQ_FILE=/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq
 if [[ -r $FREQ_FILE ]]; then
     FREQ=$(awk '{ printf "%.2fGHz", $1 / 1000000 }' "$FREQ_FILE")
 else
-    FREQ=4.00GHz
+    FREQ=3.60GHz
 fi
 
 exec "$ROOT/diskctl.sh" vm "$QEMU" \
@@ -69,8 +69,8 @@ exec "$ROOT/diskctl.sh" vm "$QEMU" \
     -machine pc,accel=kvm,usb=off \
     -nodefaults \
     -no-user-config \
-    -cpu "Skylake-Client-v4,check=off,vendor=GenuineIntel,model-id=Intel(R) Core(TM) i7-6700K CPU @ $FREQ,hv-relaxed,hv-vapic,hv-time,hv-spinlocks=0x1fff" \
-    -smp 8,sockets=1,cores=4,threads=2 \
+    -cpu "Skylake-Client-v4,check=off,vendor=GenuineIntel,model-id=Intel(R) Pentium(R) CPU G4520 @ $FREQ,hv-relaxed,hv-vapic,hv-time,hv-spinlocks=0x1fff" \
+    -smp 2,sockets=1,cores=2,threads=1 \
     -m 4096 \
     -boot order=c \
     -rtc base=localtime,driftfix=slew \
@@ -90,5 +90,5 @@ exec "$ROOT/diskctl.sh" vm "$QEMU" \
     -monitor none \
     -display sdl,full-screen=on
 
-# 2026-12-15T03:11:50
-# sha256: 5b314864e54c236e5c74877ec6728d122561fe94c7b876ecb256a5854d8de293
+# 2026-12-18T01:47:03
+# sha256: e0418a3d0cc5f9b4a7d44248370822e6b551ad51bae90836818c5726e18ae0dc
