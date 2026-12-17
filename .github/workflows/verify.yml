@@ -1,0 +1,13 @@
+name: verify-init
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify init.sh hash and timestamp
+        run: ./.github/scripts/verify.sh

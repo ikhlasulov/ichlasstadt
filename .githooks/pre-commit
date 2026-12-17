@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+cd -- "$ROOT" || exit 1
+
+TMP=$(mktemp) || exit 1
+trap 'rm -f -- "$TMP"' EXIT
+git show :.github/scripts/verify.sh > "$TMP"
+bash "$TMP"

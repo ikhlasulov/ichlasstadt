@@ -1,0 +1,22 @@
+# Диски ВМ и установочный ISO
+/volumes/
+/install.iso
+
+# Бинарники и библиотеки QEMU (в репозитории только qemu/init.sh)
+/qemu/*
+!/qemu/init.sh
+
+# Распакованный пользовательский ntfs-3g
+/.ntfs-3g/
+
+# Точка монтирования external.raw
+/shared/
+
+# Блокировки, служебные файлы и runtime-артефакты
+/.diskctl.lock
+/.diskctl.mount.lock
+/.directory
+
+# Резервные копии и временные файлы
+*.swp
+*~
