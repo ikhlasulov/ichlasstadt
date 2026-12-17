@@ -61,13 +61,14 @@
 2. выбирает живой звуковой бэкенд по цепочке PipeWire → PulseAudio → ALSA →
    `none`;
 3. читает максимальную частоту CPU из `cpufreq` и подставляет её в строку
-   процессора (запасное значение — `4.00GHz`);
+   процессора (запасное значение — `3.60GHz`);
 4. передаёт управление `diskctl.sh vm`, который берёт блокировку и запускает
    QEMU.
 
 Параметры ВМ: `-machine pc,accel=kvm,usb=off`, `-nodefaults`,
-`-no-user-config`, процессор `Skylake-Client-v4` с гипервизорными подсказками,
-8 vCPU (1 сокет, 4 ядра, 2 потока), 4 ГБ памяти, `-vga vmware` с 64 МБ памяти,
+`-no-user-config`, процессор `Skylake-Client-v4` с моделью
+`Intel(R) Pentium(R) CPU G4520` и гипервизорными подсказками,
+2 vCPU (1 сокет, 2 ядра, 1 поток), 4 ГБ памяти, `-vga vmware` с 64 МБ памяти,
 Intel HDA, PIIX3 UHCI с `usb-tablet`, `-rtc base=localtime,driftfix=slew`,
 загрузка с IDE-диска `internal.raw`, ISO как CD-ROM только для чтения,
 `external.raw` как третий IDE-диск и полноэкранный SDL.
