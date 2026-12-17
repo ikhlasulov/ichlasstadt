@@ -32,6 +32,10 @@
 В репозитории хранятся только скрипты, структура, логика и философия. Диски,
 установочный ISO и бинарники QEMU в Git не попадают.
 
+<p align="center">
+  <img src="images/desktop.png" alt="Рабочий стол Windows 7 Enterprise в Ichlasstadt"/>
+</p>
+
 ## Принципы
 
 - **Полная изоляция.** У QEMU отключены сеть (`-nic none`), serial, parallel и
@@ -126,6 +130,7 @@ diskctl.sh                 прослойка обслуживания: external
 .github/scripts/verify.sh  проверка целостности главного init.sh
 qemu/init.sh               прослойка обслуживания: обёртка над QEMU (AppRun); зависит от версии QEMU
 icon.png                   иконка
+images/desktop.png         снимок рабочего стола ВМ
 .githooks/pre-commit       локальный хук проверки init.sh
 .github/workflows/         проверка init.sh в CI
 .gitignore                 исключает диски, ISO, бинарники и runtime-файлы
