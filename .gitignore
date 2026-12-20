@@ -1,0 +1,27 @@
+# Диски ВМ и установочный ISO
+/volumes/*
+!/volumes/PLACEHOLDER
+/install.iso
+
+# Бинарники и библиотеки QEMU (в репозитории только qemu/init.sh и заглушка)
+/qemu/*
+!/qemu/init.sh
+!/qemu/PLACEHOLDER
+
+# Рабочая NVRAM (создаётся из uefi/OVMF_VARS.orig.fd при первом запуске)
+/uefi/OVMF_VARS.fd
+
+# Распакованный пользовательский ntfs-3g
+/.ntfs-3g/
+
+# Точка монтирования external.raw
+/shared/
+
+# Блокировки, служебные файлы и runtime-артефакты
+/.diskctl.lock
+/.diskctl.mount.lock
+/.directory
+
+# Резервные копии и временные файлы
+*.swp
+*~
