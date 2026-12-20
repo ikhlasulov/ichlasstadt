@@ -115,14 +115,14 @@ Server 2008 R2 SP1 Datacenter VL падает с `BIInitializeLibrary failed
 
 `diskctl.sh -m` (`--mount`):
 
-- берёт эксклюзивную блокировку, которую наследует `ntfs-3g` на всё время
+- Берёт эксклюзивную блокировку, которую наследует `ntfs-3g` на всё время
   монтирования, поэтому ВМ не запустится, пока диск смонтирован;
-- проверяет, что образ не занят другим процессом, и убирает осиротевшие
+- Проверяет, что образ не занят другим процессом, и убирает осиротевшие
   loop-устройства;
-- при необходимости распаковывает `ntfs-3g` из RPM в `.ntfs-3g/` и
+- При необходимости распаковывает `ntfs-3g` из RPM в `.ntfs-3g/` и
   устанавливает setuid-копию в `/usr/local/bin/ntfs-3g` (для монтирования без
   root);
-- поднимает loop-устройство через `udisksctl`, находит NTFS-раздел и монтирует
+- Поднимает loop-устройство через `udisksctl`, находит NTFS-раздел и монтирует
   его в `shared/`.
 
 `diskctl.sh -u` (`--umount`) проверяет, что источник монтирования — действительно
@@ -156,12 +156,12 @@ Server 2008 R2 SP1 Datacenter VL падает с `BIInitializeLibrary failed
 
 В репозитории нет и не должно быть:
 
-- `volumes/internal.raw` и `volumes/external.raw`;
-- `install.iso` — установочного образа русскоязычной Windows Server 2008 R2 SP1
+- Дисков `volumes/internal.raw` и `volumes/external.raw`;
+- Установочного образа `install.iso` — русскоязычной Windows Server 2008 R2 SP1
   Datacenter VL (NT 6.1);
-- содержимого `qemu/`, кроме `qemu/init.sh`, — распакованного AppImage-бандла
+- Содержимого `qemu/`, кроме `qemu/init.sh`, — распакованного AppImage-бандла
   QEMU (около 1,7 ГБ);
-- `.ntfs-3g/`, `shared/` и lock-файлов.
+- Каталогов `.ntfs-3g/`, `shared/` и lock-файлов.
 
 ```text
 init.sh                    главный файл: параметры ВМ; SHA-256 и ISO-дата
