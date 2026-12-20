@@ -157,8 +157,8 @@ Server 2008 R2 Datacenter SP1 VL падает с `BIInitializeLibrary failed
 В репозитории нет и не должно быть:
 
 - Дисков `volumes/internal.raw` и `volumes/external.raw`;
-- Установочного образа `install.iso` — русскоязычной Windows Server 2008 R2 SP1
-  Datacenter VL (NT 6.1);
+- Установочного образа `install.iso` — русскоязычной Windows Server 2008 R2
+  Datacenter SP1 VL (NT 6.1);
 - Содержимого `qemu/`, кроме `qemu/init.sh`, — распакованного AppImage-бандла
   QEMU (около 1,7 ГБ);
 - Каталогов `.ntfs-3g/`, `shared/` и lock-файлов.

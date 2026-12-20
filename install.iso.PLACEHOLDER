@@ -1,5 +1,5 @@
 Здесь должен лежать установочный образ install.iso — русскоязычная
-Windows Server 2008 R2 SP1 Datacenter VL (NT 6.1).
+Windows Server 2008 R2 Datacenter SP1 VL (NT 6.1).
 
 ISO подключается только при запуске ./init.sh -i / --install и проверяется
 по SHA-256. В репозиторий установочный образ не загружается.
