@@ -115,7 +115,7 @@ audio_alive() {
 }
 
 AUDIO=none
-for candidate in pa pipewire alsa; do
+for candidate in pipewire pa alsa; do
     if audio_alive "$candidate"; then
         AUDIO=$candidate
         break
@@ -168,5 +168,5 @@ exec "$DISKCTL" vm "$QEMU" \
     -monitor none \
     -display sdl,full-screen=on
 
-# 2026-12-20T04:16:29
-# sha256: 5b2c1023672f93d3b8970cbd70d089489ff0f47b698cd41782057e4286eae685
+# 2026-12-23T03:13:26
+# sha256: 94515dbfca0a4701db542feef2244ffbeeaa7a9fd6d7b3ea6bc91a299061a960
