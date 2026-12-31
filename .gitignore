@@ -1,17 +1,15 @@
 # Сторонние бинарники QEMU и кэш
-/opt/
+/opt/*
+!/opt/qemu/
+/opt/qemu/*
+!/opt/qemu/PLACEHOLDER
 /var/cache/
 
-# Локальные образы дисков и рабочие файлы OVMF
-/var/lib/ichlasstadt/
+# Локальные образы дисков и рабочие файлы OVMF (включая NVRAM)
+/var/lib/ichlasstadt/*
+!/var/lib/ichlasstadt/*.placeholder
 
-# Установочные ISO и прошивки UEFI
-/share/ichlasstadt/images/
-/share/ichlasstadt/uefi/
-
-# Двоичные файлы и изображения
+# Установочные ISO и образы дисков подставляются локально
 *.iso
 *.img
 *.raw
-*.fd
-*.png
