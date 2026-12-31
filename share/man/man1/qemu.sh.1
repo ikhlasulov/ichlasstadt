@@ -12,6 +12,19 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 .IR ./AppRun
 со всеми переданными аргументами.
 .PP
+Для окон SDL обёртка выставляет класс окна
+.B Ichlasstadt
+для связи с ярлыком
+.IR ~/.local/share/applications/Ichlasstadt.desktop ,
+а при наличии X11/XWayland задаёт заголовок
+.B Ichlasstadt
+и иконку
+.I share/ichlasstadt/icon.png
+через
+.BR xprop (1)
+и
+.IR libexec/ichlasstadt/icon-set.py .
+.PP
 .B bin/init.sh run
 использует эту обёртку для запуска виртуальной машины через
 .BR diskctl.sh (1).
@@ -33,6 +46,14 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 .TP
 .I opt/qemu/AppRun
 Исполняемый лаунчер встроенного дистрибутива QEMU.
+.TP
+.I share/ichlasstadt/icon.png, share/ichlasstadt/icon.xprop
+Иконка окна и подготовленные для X11 данные значков.
+.TP
+.I libexec/ichlasstadt/icon-set.py
+Установка свойства
+.B _NET_WM_ICON
+окна X11.
 .SH EXIT STATUS
 Возвращает код выхода QEMU либо завершается с ненулевым кодом, если
 .I opt/qemu/AppRun

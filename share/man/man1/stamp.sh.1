@@ -28,7 +28,7 @@ stamp.sh \- обновление даты и SHA\-256 в подписях скр
 — ручной служебный инструмент. Он сканирует
 .I bin/*.sh
 и
-.I libexec/ichlasstadt/*.sh
+.I libexec/ichlasstadt/*.sh, libexec/ichlasstadt/*.py
 и обновляет дату и хэш только у скриптов, у которых подпись отсутствует или
 не совпадает с текущим содержимым. Актуальные скрипты не
 изменяются. Для каждого обновлённого скрипта он удаляет старую подпись,
@@ -74,7 +74,7 @@ stamp.sh \- обновление даты и SHA\-256 в подписях скр
 Показать справку.
 .SH FILES
 .TP
-.I bin/*.sh, libexec/ichlasstadt/*.sh
+.I bin/*.sh, libexec/ichlasstadt/*.sh, libexec/ichlasstadt/*.py
 Скрипты, сканируемые инструментом.
 .TP
 .I libexec/ichlasstadt/verify.sh

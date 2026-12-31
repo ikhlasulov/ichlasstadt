@@ -46,6 +46,11 @@ FHS: пользовательские команды в
 .I libexec/ichlasstadt/detect.sh
 Определение разрешения, звука, топологии/профиля CPU и частоты.
 .TP
+.I libexec/ichlasstadt/icon-set.py
+Установка свойства
+.B _NET_WM_ICON
+окна X11.
+.TP
 .I opt/qemu/
 Встроенный дистрибутив QEMU AppImage/AppRun.
 .TP
@@ -55,8 +60,9 @@ FHS: пользовательские команды в
 .I share/ichlasstadt/uefi/
 Код OVMF и исходный шаблон переменных UEFI.
 .TP
-.I share/ichlasstadt/icon.png
-Значок проекта.
+.I share/ichlasstadt/icon.png, share/ichlasstadt/icon.xprop
+Значок проекта, используемый как иконка окна QEMU и ярлыка, и
+подготовленные для X11 данные значков.
 .TP
 .I share/ichlasstadt/cpu\-models.tsv
 База моделей CPU гостя: ядра гостя, общее число потоков, имя model\-id,
@@ -266,6 +272,8 @@ OVMF_VARS_ORIG, OVMF_VARS), запускает проверку и опреде�
 под выбранное разрешение. Запускает QEMU через
 .BR "diskctl.sh run" ,
 привязывает потоки vCPU к найденным CPU хоста и ждёт завершения QEMU.
+Заголовок и значок окна задаёт обёртка
+.BR qemu.sh (1).
 .TP
 .B libexec/ichlasstadt/verify.sh
 Проверяет подписи даты/хэша каждого скрипта в
@@ -368,6 +376,11 @@ diskctl.sh он печатает строку с новым закреплённ
 При прямом запуске они завершаются с кодом 1 и печатают подсказку
 использовать
 .BR init.sh .
+Вспомогательный
+.I libexec/ichlasstadt/icon-set.py
+вызывается обёрткой
+.BR qemu.sh (1)
+для установки значка окна X11.
 .B bin/diskctl.sh
 самодостаточен и не загружает модулей.
 .PP

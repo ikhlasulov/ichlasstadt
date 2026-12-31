@@ -25,7 +25,7 @@ case "${1:-}" in
 esac
 
 shopt -s nullglob
-scripts=("$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh)
+scripts=("$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh "$ROOT"/libexec/ichlasstadt/*.py)
 now=$(date +%Y-%m-%dT%H:%M:%S)
 checked=0
 outdated=0
@@ -117,5 +117,5 @@ else
     exit 1
 fi
 
-# 2026-12-31T13:03:39
-# sha256: 12f9d948baf0fd540ca3897b35fc863ea814d77a0100c68e42ae52c56c61129a
+# 2026-12-31T19:51:11
+# sha256: d404cb5a32e151488a46d81d2ba3166260cf93a9e6c1119b78672c895f118711

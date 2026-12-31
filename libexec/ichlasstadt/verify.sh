@@ -30,7 +30,7 @@ verify_sha256() {
 }
 
 shopt -s nullglob
-for script in "$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh; do
+for script in "$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh "$ROOT"/libexec/ichlasstadt/*.py; do
     expected=$(tail -n 1 -- "$script" | awk '{print $3}')
     actual=$(head -n -1 -- "$script" | sha256sum | awk '{print $1}')
     [[ "$actual" == "$expected" ]] || {
@@ -41,7 +41,7 @@ for script in "$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh; do
     }
 done
 
-verify_sha256 "$QEMU" 97b75147cb1b297fab5bd80764fbf927c9c4399688cd8117771da47c309daabe
+verify_sha256 "$QEMU" e00cf4234bf263db7128dbf1925d61d05e974978f78c9f25fa3f8e11957d012b
 verify_sha256 "$DISKCTL" 6dd45d7d580d8b09f119a7aad62cc803d0eb5b98334af6897b268d705a17649c
 verify_sha256 "$OVMF_CODE" 6dcda1b2096375384c436de6335d6091097221e2661adfe78cb666ddfb865fd5
 verify_sha256 "$OVMF_VARS_ORIG" 6ed987af3a3c155be71665f510eae3e007eda9b8b94afd59d45e91c4a11565cc
@@ -82,5 +82,5 @@ if [[ "$REPAIR" == 1 ]]; then
     done
 fi
 
-# 2026-12-31T13:03:39
-# sha256: f1e0cd794c629471b4669e858024bb47979c4bb7d9738074986f45db03609b51
+# 2026-12-31T19:58:43
+# sha256: 71b24039aaf2ff20463ca4da8cdbe0bf7cc4f2e159d0f7e61783ae182bf23204
