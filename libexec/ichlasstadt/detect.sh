@@ -8,102 +8,15 @@ set -euo pipefail
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
 HERE=$(cd -- "$(dirname -- "$SELF")" && pwd -P) || exit 1
 ROOT=$(cd -- "$HERE/../.." && pwd -P) || exit 1
-SYS="${ICHLASSTADT_SYSFS_CPU:-/sys/devices/system/cpu}"
+SYS=/sys/devices/system/cpu
 DB="$ROOT/share/ichlasstadt/cpu-models.tsv"
 
-detect_resolution() {
-    local out
-    if command -v kscreen-doctor >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-        out=$(kscreen-doctor -j 2>/dev/null | jq -r '
-            [.outputs[] | select(.enabled and .connected)] | sort_by(.priority) | .[0]
-            | select(.) | . as $o
-            | ($o.modes[] | select(.id == $o.currentModeId))
-            | "\(.size.width) \(.size.height)"' 2>/dev/null || true)
-        [[ -n $out ]] && { echo "$out"; return; }
-    fi
-    if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gdbus >/dev/null 2>&1; then
-        out=$(gdbus call --session \
-            --dest org.gnome.Mutter.DisplayConfig \
-            --object-path /org/gnome/Mutter/DisplayConfig \
-            --method org.gnome.Mutter.DisplayConfig.GetCurrentState 2>/dev/null | awk -v RS='\\(' '
-                /is-current.: <true>/ {
-                    split($0, a, ",")
-                    print a[1] + 0, a[2] + 0
-                    exit
-                }' 2>/dev/null || true)
-        [[ -n $out ]] && { echo "$out"; return; }
-    fi
-    if command -v wayland-info >/dev/null 2>&1; then
-        out=$(wayland-info 2>/dev/null | awk '
-            /width: [0-9]+ px, height: [0-9]+ px/ { w = $2; h = $5 }
-            /flags:/ && /current/ { print w, h; exit }' 2>/dev/null || true)
-        [[ -n $out ]] && { echo "$out"; return; }
-    fi
-    if command -v wlr-randr >/dev/null 2>&1; then
-        out=$(wlr-randr 2>/dev/null | awk '
-            /current/ && $1 ~ /^[0-9]+x[0-9]+$/ {
-                sub("x", " ", $1); print $1; exit
-            }' 2>/dev/null || true)
-        [[ -n $out ]] && { echo "$out"; return; }
-    fi
-    if command -v xrandr >/dev/null 2>&1; then
-        out=$(xrandr --current 2>/dev/null | awk '
-            /^[^ \t].* connected/ { prim = / primary /; active = 1; next }
-            /^[^ \t]/ { active = 0 }
-            active && /\*/ && $1 ~ /^[0-9]+x[0-9]+$/ {
-                s = $1; sub("x", " ", s)
-                if (prim) { print s; found = 1; exit }
-                if (!fallback) fallback = s
-            }
-            END { if (!found && fallback) print fallback }' 2>/dev/null || true)
-        [[ -n $out ]] && { echo "$out"; return; }
-    fi
-    if command -v xdpyinfo >/dev/null 2>&1; then
-        out=$(xdpyinfo 2>/dev/null | awk '
-            /dimensions:/ { split($2, a, "x"); print a[1], a[2]; exit }' 2>/dev/null || true)
-        [[ -n $out ]] && { echo "$out"; return; }
-    fi
-}
-
-audio_alive() {
-    local R=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-    case "$1" in
-        pipewire)
-            [[ -S "${PIPEWIRE_RUNTIME_DIR:-$R}/pipewire-0" ]] || return 1
-            if command -v pw-cli >/dev/null 2>&1; then
-                timeout 2 pw-cli info 0 >/dev/null 2>&1 || return 1
-            fi
-            ;;
-        pa)
-            [[ -n "${PULSE_SERVER:-}" || -S "$R/pulse/native" ]] || return 1
-            if command -v pactl >/dev/null 2>&1; then
-                timeout 2 pactl info >/dev/null 2>&1 || return 1
-            fi
-            ;;
-        alsa)
-            for dev in /dev/snd/pcmC*D*p; do
-                if [[ -w "$dev" ]]; then
-                    return 0
-                fi
-            done
-            return 1
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
-detect_audio() {
-    local candidate
-    for candidate in pipewire pa alsa; do
-        if audio_alive "$candidate"; then
-            echo "$candidate"
-            return 0
-        fi
-    done
-    echo none
-}
+for c in awk kscreen-doctor jq; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "detect.sh: не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
 
 expand_cpu_list() {
     awk -v list="$1" 'BEGIN {
@@ -137,11 +50,7 @@ detect_cpu() {
     local -a db_cores=() db_threads=() db_model=() db_freq=() db_arch=()
     local -a eligible=()
 
-    if [[ -n "${ICHLASSTADT_CPU_ALLOWED:-}" ]]; then
-        allowed_raw=$ICHLASSTADT_CPU_ALLOWED
-    else
-        allowed_raw=$(awk '/^Cpus_allowed_list:/ { print $2; exit }' /proc/self/status)
-    fi
+    allowed_raw=$(awk '/^Cpus_allowed_list:/ { print $2; exit }' /proc/self/status)
     [[ -n "$allowed_raw" ]] || allowed_raw="0"
     mapfile -t allowed_list < <(expand_cpu_list "$allowed_raw" | sort -un)
     if (( ${#allowed_list[@]} == 0 )); then
@@ -316,35 +225,41 @@ detect_cpu() {
 }
 
 detect_freq() {
-    local fallback=${1:-}
-    local freq_file="${ICHLASSTADT_CPU_FREQ_FILE:-/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq}"
+    local fallback="$1"
+    local freq_file=/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq
     if [[ -r $freq_file ]]; then
-        awk '{ printf "%.2fGHz", $1 / 1000000 }' "$freq_file"
-        echo
-    elif [[ -n "$fallback" ]]; then
-        printf '%s\n' "$fallback"
+        awk '{ printf "%.2fGHz\n", $1 / 1000000 }' "$freq_file"
     else
-        fallback=$(detect_cpu | cut -f5)
         printf '%s\n' "$fallback"
     fi
 }
 
-RES=$(detect_resolution)
+RES=$(kscreen-doctor -j | jq -r '
+    [.outputs[] | select(.enabled and .connected)] | sort_by(.priority) | .[0]
+    | select(.) | . as $o
+    | ($o.modes[] | select(.id == $o.currentModeId)) as $m
+    | ($o.rotation // 1) as $rot
+    | ($o.scale // 1) as $scale
+    | select(($rot == 1 or $rot == 2 or $rot == 4 or $rot == 8)
+             and (($scale | type) == "number") and $scale > 0)
+    | (if ($rot == 2 or $rot == 8) then $m.size.height else $m.size.width end) as $w
+    | (if ($rot == 2 or $rot == 8) then $m.size.width else $m.size.height end) as $h
+    | "\(($w / $scale) | round) \(($h / $scale) | round)"')
 read -r XRES YRES <<< "$RES"
-[[ "${XRES:-}" =~ ^[0-9]+$ && "${YRES:-}" =~ ^[0-9]+$ ]] || {
+[[ "${XRES:-}" =~ ^[0-9]+$ && "${YRES:-}" =~ ^[0-9]+$ ]] &&
+    (( XRES > 0 && YRES > 0 )) || {
     echo "Не удалось определить разрешение экрана хоста" >&2
     exit 1
 }
-AUDIO=$(detect_audio)
 CPU=$(detect_cpu)
 IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_FALLBACK_FREQ CPU_ARCH <<< "$CPU"
 FREQ=$(detect_freq "$CPU_FALLBACK_FREQ")
 
 printf '%s %s\n' "$XRES" "$YRES"
-printf '%s\n' "$AUDIO"
+printf '%s\n' pipewire
 printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$VM_CORES" "$VM_THREADS" "$VM_PIN_CPUS" "$CPU_MODEL" "$CPU_FALLBACK_FREQ" "$CPU_ARCH"
 printf '%s\n' "$FREQ"
 
-# 2026-12-31T18:43:09
-# sha256: 28c7890d6fae6c2c1a7009905463c51ea9ddf742a29360ff67bb8e9242b0a907
+# 2026-12-31T22:16:24
+# sha256: 3a541ed222187124efe67ef9676222dc7ff3d5d5af361e1fc8caf784512e6b72

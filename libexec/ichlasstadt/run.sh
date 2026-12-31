@@ -21,6 +21,13 @@ for arg in "$@"; do
     esac
 done
 
+for c in taskset flock mkdir sha256sum stat awk cp mv grep cut head sleep; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "Не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
+
 QEMU="$ROOT/bin/qemu.sh"
 DISKCTL="$ROOT/bin/diskctl.sh"
 KWIN_RULE="$ROOT/libexec/ichlasstadt/kwin-rule.sh"
@@ -32,20 +39,59 @@ OVMF_CODE="$ROOT/share/ichlasstadt/uefi/OVMF_CODE.fd"
 OVMF_VARS_ORIG="$ROOT/share/ichlasstadt/uefi/OVMF_VARS.orig.fd"
 OVMF_VARS="$ROOT/var/lib/ichlasstadt/OVMF_VARS.fd"
 OVMF_VARS_GOLDEN="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.fd"
+OVMF_VARS_GOLDEN_META="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.meta"
+RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ichlasstadt"
 export QEMU DISKCTL ISO VIRTIO_ISO IMG EXT OVMF_CODE OVMF_VARS_ORIG OVMF_VARS OVMF_VARS_GOLDEN REPAIR
 
 "$ROOT/libexec/ichlasstadt/verify.sh"
+
+# Не даём двум одновременным запускам перезаписывать общий OVMF_VARS.fd и
+# готовить снимок, пока работает предыдущая VM.
+mkdir -p -- "$RUNTIME" || {
+    echo "Не удалось создать каталог времени выполнения: $RUNTIME" >&2
+    exit 1
+}
+exec 7>"$RUNTIME/run.lock"
+flock -n 7 || {
+    echo "Виртуальная машина уже запущена" >&2
+    exit 1
+}
 
 # Стартуем с инициализированного хранилища переменных UEFI ограниченного
 # размера. У сборки OVMF на 2 МБ маленький varstore: каждый раз использовать
 # исходный шаблон медленно, потому что OVMF заново инициализирует значения по
 # умолчанию, а накопление переменных запускает медленную сборку мусора раз в
 # несколько загрузок. Снимок после первого успешного запуска даёт и то и
-# другое: инициализированные переменные и отсутствие роста.
-if [[ -s "$OVMF_VARS_GOLDEN" && "$(stat -c %s -- "$OVMF_VARS_GOLDEN")" == "$(stat -c %s -- "$OVMF_VARS_ORIG")" ]]; then
-    cp -f -- "$OVMF_VARS_GOLDEN" "$OVMF_VARS"
+# другое: инициализированные переменные и отсутствие роста. Снимок действителен,
+# только если совпадает с текущими OVMF_CODE и OVMF_VARS.orig (в том числе по
+# SHA-256) и не был повреждён.
+ovmf_code_sha=$(sha256sum -- "$OVMF_CODE" | awk '{print $1}')
+ovmf_vars_sha=$(sha256sum -- "$OVMF_VARS_ORIG" | awk '{print $1}')
+golden_ok=0
+if [[ -s "$OVMF_VARS_GOLDEN" && -r "$OVMF_VARS_GOLDEN_META" &&
+      "$(stat -c %s -- "$OVMF_VARS_GOLDEN")" == "$(stat -c %s -- "$OVMF_VARS_ORIG")" ]]; then
+    meta_code=""
+    meta_vars=""
+    meta_golden=""
+    if read -r meta_code meta_vars meta_golden < "$OVMF_VARS_GOLDEN_META" &&
+       [[ "$meta_code" == "$ovmf_code_sha" && "$meta_vars" == "$ovmf_vars_sha" &&
+          -n "$meta_golden" ]]; then
+        golden_sha=$(sha256sum -- "$OVMF_VARS_GOLDEN" | awk '{print $1}')
+        if [[ "$golden_sha" == "$meta_golden" ]]; then
+            golden_ok=1
+        fi
+    fi
+fi
+if (( golden_ok )); then
+    cp -f -- "$OVMF_VARS_GOLDEN" "$OVMF_VARS" || {
+        echo "Не удалось восстановить $OVMF_VARS из снимка" >&2
+        exit 1
+    }
 else
-    cp -f -- "$OVMF_VARS_ORIG" "$OVMF_VARS"
+    cp -f -- "$OVMF_VARS_ORIG" "$OVMF_VARS" || {
+        echo "Не удалось восстановить $OVMF_VARS из исходного шаблона" >&2
+        exit 1
+    }
 fi
 
 HOST=$("$ROOT/libexec/ichlasstadt/detect.sh")
@@ -70,7 +116,7 @@ else
     SDL_FULLSCREEN=on
 fi
 
-if [[ "$SDL_FULLSCREEN" == off && -x "$KWIN_RULE" ]]; then
+if [[ "$SDL_FULLSCREEN" == off ]]; then
     "$KWIN_RULE" "$VGA_XRES" "$VGA_YRES" || true
 fi
 
@@ -99,8 +145,17 @@ fi
 
 qemu_pid=""
 cleanup() {
+    local _
     if [[ -n "$qemu_pid" ]] && kill -0 "$qemu_pid" 2>/dev/null; then
         kill -TERM "$qemu_pid" 2>/dev/null || true
+        for _ in {1..50}; do
+            kill -0 "$qemu_pid" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$qemu_pid" 2>/dev/null; then
+            echo "QEMU не завершился по SIGTERM; отправляю SIGKILL" >&2
+            kill -KILL "$qemu_pid" 2>/dev/null || true
+        fi
         wait "$qemu_pid" 2>/dev/null || true
     fi
     qemu_pid=""
@@ -144,42 +199,39 @@ set +e
     -display "sdl,full-screen=$SDL_FULLSCREEN" &
 qemu_pid=$!
 
-if command -v taskset >/dev/null 2>&1; then
-    IFS=, read -r -a pin_cpus <<< "$VM_PIN_CPUS"
-    found=0
-    for (( attempt = 0; attempt < 100; attempt++ )); do
-        if ! kill -0 "$qemu_pid" 2>/dev/null; then
-            break
-        fi
-        found=1
-        for (( i = 0; i < VM_VCPUS; i++ )); do
-            if ! grep -qxs "CPU $i/KVM" /proc/"$qemu_pid"/task/*/comm 2>/dev/null; then
-                found=0
-                break
-            fi
-        done
-        if (( found )); then
-            break
-        fi
-        sleep 0.1
-    done
-
-    if (( found )); then
-        for (( i = 0; i < VM_VCPUS; i++ )); do
-            tid=$(grep -lxs "CPU $i/KVM" /proc/"$qemu_pid"/task/*/comm 2>/dev/null | head -n1 | cut -d/ -f5)
-            cpu=${pin_cpus[$i]:-}
-            if [[ -n "$tid" && -n "$cpu" ]]; then
-                taskset -pc "$cpu" "$tid" >/dev/null || \
-                    echo "предупреждение: не удалось привязать CPU $i/KVM к CPU хоста $cpu" >&2
-            else
-                echo "предупреждение: не удалось найти/привязать CPU $i/KVM" >&2
-            fi
-        done
-    elif kill -0 "$qemu_pid" 2>/dev/null; then
-        echo "предупреждение: потоки vCPU QEMU не найдены; привязка vCPU пропущена" >&2
+IFS=, read -r -a pin_cpus <<< "$VM_PIN_CPUS"
+found=0
+for (( attempt = 0; attempt < 300; attempt++ )); do
+    if ! kill -0 "$qemu_pid" 2>/dev/null; then
+        break
     fi
-else
-    echo "предупреждение: taskset не найден; привязка vCPU отключена" >&2
+    found=1
+    for (( i = 0; i < VM_VCPUS; i++ )); do
+        if ! grep -q "^CPU $i/" /proc/"$qemu_pid"/task/*/comm 2>/dev/null; then
+            found=0
+            break
+        fi
+    done
+    if (( found )); then
+        break
+    fi
+    sleep 0.1
+done
+
+if (( found )); then
+    for (( i = 0; i < VM_VCPUS; i++ )); do
+        tid=$(grep -l "^CPU $i/" /proc/"$qemu_pid"/task/*/comm 2>/dev/null | head -n1 | cut -d/ -f5)
+        cpu=${pin_cpus[$i]:-}
+        if [[ -z "$tid" || -z "$cpu" ]]; then
+            echo "предупреждение: не удалось найти vCPU $i" >&2
+            continue
+        fi
+        if ! taskset -pc "$cpu" "$tid" >/dev/null; then
+            echo "предупреждение: не удалось привязать vCPU $i (tid $tid) к CPU хоста $cpu" >&2
+        fi
+    done
+elif kill -0 "$qemu_pid" 2>/dev/null; then
+    echo "предупреждение: потоки vCPU QEMU не найдены за 30 с; привязка vCPU пропущена" >&2
 fi
 
 wait "$qemu_pid"
@@ -187,12 +239,21 @@ rc=$?
 qemu_pid=""
 set -e
 
-if [[ "$rc" == 0 && ! -s "$OVMF_VARS_GOLDEN" ]]; then
+if [[ "$rc" == 0 && "$golden_ok" != 1 ]]; then
     tmp="$OVMF_VARS_GOLDEN.tmp"
-    cp -f -- "$OVMF_VARS" "$tmp"
-    mv -f -- "$tmp" "$OVMF_VARS_GOLDEN"
+    tmp_meta="$OVMF_VARS_GOLDEN_META.tmp"
+    if cp -f -- "$OVMF_VARS" "$tmp"; then
+        new_golden_sha=$(sha256sum -- "$tmp" | awk '{print $1}')
+        printf '%s %s %s\n' "$ovmf_code_sha" "$ovmf_vars_sha" "$new_golden_sha" >"$tmp_meta" &&
+            mv -f -- "$tmp" "$OVMF_VARS_GOLDEN" &&
+            mv -f -- "$tmp_meta" "$OVMF_VARS_GOLDEN_META" || {
+            echo "предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
+        }
+    else
+        echo "предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
+    fi
 fi
 exit "$rc"
 
-# 2026-12-31T20:15:09
-# sha256: fde570038f6859dcc989a31b2527531997c50a6c1d4fd5cd69cb670d01c9dac2
+# 2026-12-31T22:16:24
+# sha256: d088078c5ec98ab503c2aaf2875f3490a40e9a4540f89e822c9abeb0bd22fe35

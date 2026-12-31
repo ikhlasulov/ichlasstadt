@@ -9,21 +9,21 @@ if [[ $# -ne 2 || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
     echo "Использование: kwin-rule.sh ШИРИНА ВЫСОТА" >&2
     exit 2
 fi
-[[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]] || exit 0
-
+for c in kreadconfig6 kwriteconfig6 qdbus-qt6; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "kwin-rule.sh: не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
 RULE=ichlasstadt-fixed-size
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrulesrc"
 
-KWRITE=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
-KREAD=$(command -v kreadconfig6 || command -v kreadconfig5 || true)
-[[ -n "$KWRITE" && -n "$KREAD" ]] || exit 0
-
 read_cfg() {
-    "$KREAD" --file "$CFG" --group "$1" --key "$2" 2>/dev/null || true
+    kreadconfig6 --file "$CFG" --group "$1" --key "$2" 2>/dev/null || true
 }
 
 write_cfg() {
-    "$KWRITE" --file "$CFG" --group "$1" --key "$2" "$3"
+    kwriteconfig6 --file "$CFG" --group "$1" --key "$2" "$3"
 }
 
 changed=0
@@ -63,15 +63,8 @@ set_rule wmclassmatch 1
 set_rule types 1
 
 if (( changed )); then
-    if command -v qdbus-qt6 >/dev/null 2>&1; then
-        qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
-    elif command -v qdbus >/dev/null 2>&1; then
-        qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
-    elif command -v dbus-send >/dev/null 2>&1; then
-        dbus-send --session --dest=org.kde.KWin --type=method_call /KWin \
-            org.kde.KWin.reconfigure >/dev/null 2>&1 || true
-    fi
+    qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
 fi
 
-# 2026-12-31T20:15:09
-# sha256: 4d280adcbae4e2b1ffc4f70885d102cab3ea9f917da9af3ff229dc0d013b5c52
+# 2026-12-31T22:16:24
+# sha256: 18131b65c465c3593363a0ed225acf539341e36efa9b7edae4cab8ee687b3cbb
