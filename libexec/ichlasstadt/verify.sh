@@ -29,33 +29,23 @@ bootstrap_signature_valid() {
        "$expected" == "$actual" ]]
 }
 
-# Сначала проверяем и подключаем общий модуль: он же проверяет внутренний
-# маркер вызова до остальной работы verify.sh.
-path="$ROOT/libexec/ichlasstadt/common.sh"
-rel=$(rel_path "$path")
-[[ -f "$path" && -r "$path" && -s "$path" ]] || {
-    echo "Проверка целостности не пройдена: файл $rel отсутствует или недоступен." >&2
-    exit 1
-}
-if ! bootstrap_signature_valid "$path"; then
-    echo "Проверка целостности не пройдена: у скрипта $rel отсутствует или устарела подпись SHA-256." >&2
-    echo "  Запустите ./init.sh stamp, чтобы пересчитать подписи скриптов." >&2
-    exit 1
-fi
-source "$path"
-
-path="$ROOT/libexec/ichlasstadt/script-signature.sh"
-rel=$(rel_path "$path")
-[[ -f "$path" && -r "$path" && -s "$path" ]] || {
-    echo "Проверка целостности не пройдена: файл $rel отсутствует или недоступен." >&2
-    exit 1
-}
-if ! bootstrap_signature_valid "$path"; then
-    echo "Проверка целостности не пройдена: у скрипта $rel отсутствует или устарела подпись SHA-256." >&2
-    echo "  Запустите ./init.sh stamp, чтобы пересчитать подписи скриптов." >&2
-    exit 1
-fi
-source "$path"
+# Сначала проверяем и подключаем общие модули в фиксированном порядке:
+# common.sh проверяет внутренний маркер вызова до остальной работы verify.sh.
+for path in \
+    "$ROOT/libexec/ichlasstadt/common.sh" \
+    "$ROOT/libexec/ichlasstadt/script-signature.sh"; do
+    rel=$(rel_path "$path")
+    [[ -f "$path" && -r "$path" && -s "$path" ]] || {
+        echo "Проверка целостности не пройдена: файл $rel отсутствует или недоступен." >&2
+        exit 1
+    }
+    if ! bootstrap_signature_valid "$path"; then
+        echo "Проверка целостности не пройдена: у скрипта $rel отсутствует или устарела подпись SHA-256." >&2
+        echo "  Запустите ./init.sh stamp, чтобы пересчитать подписи скриптов." >&2
+        exit 1
+    fi
+    source "$path"
+done
 
 verify_sha256() {
     local file=$1 expected=$2 actual rel
@@ -117,5 +107,5 @@ if [[ "$REPAIR" == 1 ]]; then
     verify_sha256 "$VIRTIO_ISO" b496765e62b2b5abb713a32f6b84563a43d494a638d4217cdc947ec9e4572d2b
 fi
 
-# 2027-01-01T05:46:39
-# sha256: 586d6db04a288b0338d21779487115fa20322d6e43688d3b5474b7eff349c8a1
+# 2027-01-01T06:14:03
+# sha256: 40ec0fe8845949c82011bf1bb3e21a2e6f9d089129a8193d2330751ce44110e7

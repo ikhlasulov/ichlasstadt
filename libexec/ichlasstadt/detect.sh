@@ -205,7 +205,6 @@ detect_cpu() {
     guest_cores=${db_cores[$selected_idx]}
     guest_threads=$(( db_threads[$selected_idx] / db_cores[$selected_idx] ))
 
-    eligible=()
     for group in "${core_groups[@]}"; do
         IFS=, read -r -a group_cpus <<< "$group"
         if (( ${#group_cpus[@]} >= guest_threads )); then
@@ -263,7 +262,9 @@ RES=$(kscreen-doctor -j | jq -r '
     | (if ($rot == 2 or $rot == 8) then $m.size.width else $m.size.height end) as $h
     | "\(($w / $scale) | round) \(($h / $scale) | round)"') ||
     die "Не удалось получить данные kscreen-doctor"
-read -r XRES YRES <<< "$RES"
+[[ -n "$RES" ]] ||
+    die "Не удалось определить разрешение экрана хоста (нет активного выхода)"
+read -r XRES YRES <<< "$RES" || die "Не удалось определить разрешение экрана хоста"
 [[ "${XRES:-}" =~ ^[0-9]+$ && "${YRES:-}" =~ ^[0-9]+$ ]] &&
     (( XRES > 0 && YRES > 0 )) || die "Не удалось определить разрешение экрана хоста"
 CPU=$(detect_cpu)
@@ -275,5 +276,5 @@ printf '%s\t%s\t%s\t%s\t%s\n' \
     "$VM_CORES" "$VM_THREADS" "$VM_PIN_CPUS" "$CPU_MODEL" "$CPU_ARCH"
 printf '%s\n' "$FREQ"
 
-# 2027-01-01T05:46:39
-# sha256: 6c890f816c8c1d8aa514575fbe0607c37e7a898f70a957399957b2be3b9408b8
+# 2027-01-01T06:14:03
+# sha256: 431a0a1ef59679e993e2d2d152cd0cef8189987e0cb7c0d0522a32f6fd3b7bd8

@@ -15,10 +15,10 @@ source "$ROOT/libexec/ichlasstadt/common.sh"
 require_cmds kreadconfig6 kwriteconfig6 qdbus-qt6 mkdir rm
 
 # Правило KWin для окна SDL: фиксирует переданный размер окна, чтобы оно не
-# прыгало при смене видеорежима гостем. Вызывается из run.sh. В полноэкранном
-# режиме (--remove) правило удаляется, чтобы оно не применялось к окну.
+# прыгало при смене видеорежима гостем. Вызывается из qemu.sh. В полноэкранном
+# режиме (-r/--remove) правило удаляется, чтобы оно не применялось к окну.
 usage() {
-    echo "Использование: kwin-rule.sh ШИРИНА ВЫСОТА | kwin-rule.sh --remove" >&2
+    echo "Использование: kwin-rule.sh ШИРИНА ВЫСОТА | kwin-rule.sh [-r|--remove]" >&2
     exit 2
 }
 
@@ -26,7 +26,7 @@ MODE=set
 WIDTH=
 HEIGHT=
 case "${1:-}" in
-    --remove|-r)
+    -r|--remove)
         [[ $# -eq 1 ]] || usage
         MODE=remove
         ;;
@@ -131,5 +131,5 @@ if (( changed || pending )); then
     fi
 fi
 
-# 2027-01-01T05:46:39
-# sha256: 1dd9b9bb9291fddfb40d1b958928b38554d5928845f552d7a066ab51e52bd0bb
+# 2027-01-01T06:16:37
+# sha256: efe10f635404a36f73c4963bb5e5134b4e1a40dd7b6dac6520b4eb3fbb2bcca5

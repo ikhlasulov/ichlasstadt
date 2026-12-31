@@ -12,7 +12,9 @@ done
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
 ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
 source "$ROOT/libexec/ichlasstadt/common.sh"
-require_cmds taskset flock mkdir sha256sum stat awk cp mv sleep rm
+# taskset проверяется заранее, хотя привязку выполняет pin-vcpu.sh:
+# без него запуск VM должен завершаться ошибкой, а не пропускать привязку.
+require_cmds taskset flock mkdir sleep
 
 REPAIR=0
 for arg in "$@"; do
@@ -28,7 +30,8 @@ done
 
 QEMU="$ROOT/libexec/ichlasstadt/qemu.sh"
 DISKCTL="$ROOT/libexec/ichlasstadt/diskctl.sh"
-KWIN_RULE="$ROOT/libexec/ichlasstadt/kwin-rule.sh"
+OVMF="$ROOT/libexec/ichlasstadt/ovmf.sh"
+PIN_VCPU="$ROOT/libexec/ichlasstadt/pin-vcpu.sh"
 ISO="$ROOT/share/ichlasstadt/images/install.iso"
 VIRTIO_ISO="$ROOT/share/ichlasstadt/images/virtio.iso"
 IMG="$ROOT/var/lib/ichlasstadt/internal.raw"
@@ -36,8 +39,6 @@ EXT="$ROOT/var/lib/ichlasstadt/external.raw"
 OVMF_CODE="$ROOT/share/ichlasstadt/uefi/OVMF_CODE.fd"
 OVMF_VARS_ORIG="$ROOT/share/ichlasstadt/uefi/OVMF_VARS.orig.fd"
 OVMF_VARS="$ROOT/var/lib/ichlasstadt/OVMF_VARS.fd"
-OVMF_VARS_GOLDEN="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.fd"
-OVMF_VARS_GOLDEN_META="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.meta"
 RUNTIME="${XDG_RUNTIME_DIR:?}/ichlasstadt"
 export ISO VIRTIO_ISO IMG EXT OVMF_CODE OVMF_VARS_ORIG REPAIR
 
@@ -49,46 +50,22 @@ mkdir -p -- "$RUNTIME" || die "Не удалось создать каталог
 exec 7>"$RUNTIME/run.lock"
 flock -n 7 || die "Виртуальная машина уже запущена"
 
-# Стартуем с инициализированного хранилища переменных UEFI ограниченного
-# размера. У сборки OVMF на 2 МБ маленький varstore: каждый раз использовать
-# исходный шаблон медленно, потому что OVMF заново инициализирует значения по
-# умолчанию, а накопление переменных запускает медленную сборку мусора раз в
-# несколько загрузок. Снимок после первого успешного запуска даёт и то и
-# другое: инициализированные переменные и отсутствие роста. Действительный
-# снимок намеренно не обновляется последующими запусками (он фиксированный);
-# новый снимок сохраняется только при его отсутствии или недействительности.
-# Снимок действителен, только если совпадает с текущими OVMF_CODE и
-# OVMF_VARS.orig (в том числе по SHA-256) и не был повреждён.
-ovmf_code_sha=$(sha256sum -- "$OVMF_CODE" | awk '{print $1}')
-ovmf_vars_sha=$(sha256sum -- "$OVMF_VARS_ORIG" | awk '{print $1}')
-golden_ok=0
-if [[ -s "$OVMF_VARS_GOLDEN" && -r "$OVMF_VARS_GOLDEN_META" &&
-      "$(stat -c %s -- "$OVMF_VARS_GOLDEN")" == "$(stat -c %s -- "$OVMF_VARS_ORIG")" ]]; then
-    meta_code=""
-    meta_vars=""
-    meta_golden=""
-    if read -r meta_code meta_vars meta_golden < "$OVMF_VARS_GOLDEN_META" &&
-       [[ "$meta_code" == "$ovmf_code_sha" && "$meta_vars" == "$ovmf_vars_sha" &&
-          -n "$meta_golden" ]]; then
-        golden_sha=$(sha256sum -- "$OVMF_VARS_GOLDEN" | awk '{print $1}')
-        if [[ "$golden_sha" == "$meta_golden" ]]; then
-            golden_ok=1
-        fi
-    fi
-fi
-if (( golden_ok )); then
-    cp -f -- "$OVMF_VARS_GOLDEN" "$OVMF_VARS" ||
-        die "Не удалось восстановить $OVMF_VARS из снимка"
-else
-    cp -f -- "$OVMF_VARS_ORIG" "$OVMF_VARS" ||
-        die "Не удалось восстановить $OVMF_VARS из исходного шаблона"
-fi
+# Подготовка NVRAM и правила KWin отложены до qemu.sh: он вызывается
+# diskctl.sh run уже после проверок, поэтому отклонённый запуск их не меняет.
+export ICHLASSTADT_VM_LAUNCH=1
 
 HOST=$("$ROOT/libexec/ichlasstadt/detect.sh")
 mapfile -t HOST_LINES <<< "$HOST"
-read -r XRES YRES <<< "${HOST_LINES[0]}"
-IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_ARCH <<< "${HOST_LINES[1]}"
+(( ${#HOST_LINES[@]} == 3 )) || die "detect.sh вернул неожиданный результат"
+read -r XRES YRES <<< "${HOST_LINES[0]}" || die "detect.sh вернул неожиданный результат"
+IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_ARCH <<< "${HOST_LINES[1]}" ||
+    die "detect.sh вернул неожиданный результат"
 FREQ=${HOST_LINES[2]}
+[[ "$XRES" =~ ^[0-9]+$ && "$YRES" =~ ^[0-9]+$ &&
+   "$VM_CORES" =~ ^[0-9]+$ && "$VM_THREADS" =~ ^[0-9]+$ &&
+   "$VM_CORES" -gt 0 && "$VM_THREADS" -gt 0 &&
+   -n "$VM_PIN_CPUS" && -n "$CPU_MODEL" && -n "$CPU_ARCH" && -n "$FREQ" ]] ||
+    die "detect.sh вернул некорректные данные"
 VM_VCPUS=$(( VM_CORES * VM_THREADS ))
 
 # Если экран хоста шире 1280 и выше 800, запускаем окно с ограничением
@@ -106,13 +83,11 @@ else
     SDL_FULLSCREEN=on
 fi
 
+unset ICHLASSTADT_KWIN
 if [[ "$SDL_FULLSCREEN" == off ]]; then
-    kwin_rule_args=("$VGA_XRES" "$VGA_YRES")
+    export ICHLASSTADT_KWIN="${VGA_XRES}x${VGA_YRES}"
 else
-    kwin_rule_args=(--remove)
-fi
-if ! "$KWIN_RULE" "${kwin_rule_args[@]}"; then
-    echo "предупреждение: не удалось обновить правило KWin" >&2
+    export ICHLASSTADT_KWIN=remove
 fi
 
 # Резервируем тройной буфер кадра 32 бита на пиксель под выбранное разрешение
@@ -197,74 +172,17 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 129' HUP
 
-IFS=, read -r -a pin_cpus <<< "$VM_PIN_CPUS"
-vcpu_tid=()
-found=0
-for (( attempt = 0; attempt < 300; attempt++ )); do
-    if ! kill -0 "$qemu_pid" 2>/dev/null; then
-        break
-    fi
-    for comm_file in /proc/"$qemu_pid"/task/*/comm; do
-        [[ -r "$comm_file" ]] || continue
-        IFS= read -r comm < "$comm_file" || continue
-        if [[ "$comm" =~ ^CPU\ ([0-9]+)/ ]]; then
-            idx=${BASH_REMATCH[1]}
-            if [[ -z "${vcpu_tid[$idx]:-}" ]]; then
-                tid=${comm_file%/comm}
-                vcpu_tid[$idx]=${tid##*/}
-            fi
-        fi
-    done
-    found=1
-    for (( i = 0; i < VM_VCPUS; i++ )); do
-        if [[ -z "${vcpu_tid[$i]:-}" ]]; then
-            found=0
-            break
-        fi
-    done
-    if (( found )); then
-        break
-    fi
-    sleep 0.1
-done
-
-if (( found )); then
-    for (( i = 0; i < VM_VCPUS; i++ )); do
-        tid=${vcpu_tid[$i]}
-        cpu=${pin_cpus[$i]:-}
-        if [[ -z "$cpu" ]]; then
-            echo "предупреждение: не задан CPU хоста для vCPU $i" >&2
-            continue
-        fi
-        if ! taskset -pc "$cpu" "$tid" >/dev/null; then
-            echo "предупреждение: не удалось привязать vCPU $i (tid $tid) к CPU хоста $cpu" >&2
-        fi
-    done
-elif kill -0 "$qemu_pid" 2>/dev/null; then
-    echo "предупреждение: потоки vCPU QEMU не найдены за 30 с; привязка vCPU пропущена" >&2
-fi
+"$PIN_VCPU" "$qemu_pid" "$VM_VCPUS" "$VM_PIN_CPUS" 7>&- 8>&- 9>&- || true
 
 wait "$qemu_pid"
 rc=$?
 qemu_pid=""
 set -e
 
-if [[ "$rc" == 0 && "$golden_ok" != 1 ]]; then
-    tmp="$OVMF_VARS_GOLDEN.tmp"
-    tmp_meta="$OVMF_VARS_GOLDEN_META.tmp"
-    if cp -f -- "$OVMF_VARS" "$tmp"; then
-        new_golden_sha=$(sha256sum -- "$tmp" | awk '{print $1}')
-        if ! { printf '%s %s %s\n' "$ovmf_code_sha" "$ovmf_vars_sha" "$new_golden_sha" >"$tmp_meta" &&
-               mv -f -- "$tmp" "$OVMF_VARS_GOLDEN" &&
-               mv -f -- "$tmp_meta" "$OVMF_VARS_GOLDEN_META"; }; then
-            rm -f -- "$tmp" "$tmp_meta"
-            echo "предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
-        fi
-    else
-        echo "предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
-    fi
+if [[ "$rc" == 0 ]]; then
+    "$OVMF" save || true
 fi
 exit "$rc"
 
-# 2027-01-01T05:49:53
-# sha256: f5e2c28f463a1609809964f03734ca7490fac9e9d19b86fc144f94c74fe932c8
+# 2027-01-01T06:18:20
+# sha256: 19b3c92165343ef435c21ec7b8a2c780fd16a434b951a2ca1bcfda3b7ac515a9

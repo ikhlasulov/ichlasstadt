@@ -14,11 +14,20 @@ ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
 source "$ROOT/libexec/ichlasstadt/common.sh"
 QEMU="$ROOT/opt/qemu"
 WINDOW_DECORATE="$ROOT/libexec/ichlasstadt/window-decorate.sh"
+KWIN_RULE="$ROOT/libexec/ichlasstadt/kwin-rule.sh"
+OVMF="$ROOT/libexec/ichlasstadt/ovmf.sh"
 
 [[ -x "$QEMU/AppRun" ]] ||
     die "Встроенный QEMU не найден или не является исполняемым: $QEMU/AppRun"
 [[ -r "$QEMU/AppRun.sh" ]] ||
     die "Не найден вспомогательный скрипт QEMU: $QEMU/AppRun.sh"
+
+# run.sh выставляет эти переменные только для запуска VM, чтобы подготовка
+# NVRAM и правила KWin выполнялась после проверок diskctl.sh, непосредственно
+# перед запуском QEMU. При прямом вызове init.sh qemu они не заданы.
+if [[ "${ICHLASSTADT_VM_LAUNCH:-}" == 1 ]]; then
+    "$OVMF" restore || die "Не удалось восстановить переменные UEFI"
+fi
 
 # QEMU SDL ставит свой заголовок со статусом и встроенную иконку. WM_CLASS
 # идентифицирует окно как Ichlasstadt, а заголовок и _NET_WM_ICON выставляются
@@ -33,6 +42,23 @@ for arg in "$@"; do
     prev=$arg
 done
 if (( WANT_SDL )); then
+    case "${ICHLASSTADT_KWIN:-}" in
+        "") ;;
+        remove)
+            if ! "$KWIN_RULE" --remove; then
+                echo "предупреждение: не удалось обновить правило KWin" >&2
+            fi
+            ;;
+        *)
+            if [[ "$ICHLASSTADT_KWIN" =~ ^([0-9]+)x([0-9]+)$ ]]; then
+                if ! "$KWIN_RULE" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; then
+                    echo "предупреждение: не удалось обновить правило KWin" >&2
+                fi
+            else
+                die "Некорректный размер окна для правила KWin: $ICHLASSTADT_KWIN"
+            fi
+            ;;
+    esac
     export SDL_VIDEODRIVER=x11
     # Помощник не должен удерживать блокировки, унаследованные от
     # diskctl.sh и run.sh. Двойное ветвление через подоболочку отделяет его от
@@ -45,5 +71,5 @@ fi
 # разрешаться относительно каталога вызывающего процесса.
 exec "$QEMU/AppRun" "$@"
 
-# 2027-01-01T05:49:53
-# sha256: 363fbefa185953124695086f676cb9e862d57de465cb8b8de97f0f79bf78a054
+# 2027-01-01T06:08:50
+# sha256: b1f40589bf5be92d4554144aa739a4126cf3f7eb52ccc646e21f623789369635

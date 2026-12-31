@@ -62,11 +62,18 @@ for script in "${scripts[@]}"; do
         continue
     fi
 
-    trim=0
-    if [[ "$SCRIPT_SIG_LAST" == "# sha256: "* && "$SCRIPT_SIG_PREV" =~ ^#\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$ ]]; then
-        trim=2
-        [[ -z "$(tail -n 3 -- "$script" | head -n 1)" ]] && trim=3
-    fi
+    # Удаляем пустые строки в конце и остатки старой подписи, даже если она
+    # повреждена (нет строки даты или формат отличается от ожидаемого).
+    trim=$(awk '
+        { lines[NR] = $0 }
+        END {
+            n = NR
+            while (n > 0 && lines[n] == "") n--
+            if (n > 0 && lines[n] ~ /^# sha256/) n--
+            if (n > 0 && lines[n] ~ /^# [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/) n--
+            while (n > 0 && lines[n] == "") n--
+            print NR - n
+        }' "$script")
 
     tmp=$(mktemp "$script.XXXXXX")
     if [[ "$trim" -gt 0 ]]; then
@@ -133,5 +140,5 @@ else
     exit 1
 fi
 
-# 2027-01-01T05:49:53
-# sha256: 3ad3f493dab8bf05f4cd6e602891ad5d24462a3b1a589f7758f9bca8528be96e
+# 2027-01-01T06:14:03
+# sha256: 539512c605f782725968bd0eb9dc0466de31cdebcf487139549bc63c9c08ebf5

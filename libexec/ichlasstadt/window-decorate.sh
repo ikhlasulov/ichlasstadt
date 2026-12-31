@@ -75,7 +75,7 @@ set_title() {
 
 set_icon() {
     local wid=$1 err rc=0
-    err=$(python3 "$ICON_SET" "$wid" "$ICON_DATA" 2>&1) || rc=$?
+    err=$(python3 -B "$ICON_SET" "$wid" "$ICON_DATA" 2>&1) || rc=$?
     if (( rc == 0 )); then
         icon_wid=$wid
         icon_warn=""
@@ -146,5 +146,5 @@ while kill -0 "$pid" 2>/dev/null; do
     wid=""
 done
 
-# 2027-01-01T05:44:16
-# sha256: 8c23e6e4da0f4277fa60365313251b1c2484e601ebc3ab490dc2b22633a83d14
+# 2027-01-01T06:19:33
+# sha256: c82a7ba934e5414d5a706592859bce62a2905d4042f2fb3aefaf01485e3bbd77
