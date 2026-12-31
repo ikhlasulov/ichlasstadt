@@ -1,0 +1,50 @@
+.TH QEMU.SH 1 "2026-12-31" "Ichlasstadt" "Пользовательские команды"
+.SH NAME
+qemu.sh \- обёртка для встроенного бинарника QEMU
+.SH SYNOPSIS
+.B qemu.sh
+.RI [ АРГУМЕНТЫ QEMU... ]
+.SH DESCRIPTION
+.B qemu.sh
+находит встроенный дистрибутив QEMU в
+.IR opt/qemu/ ,
+переходит в этот каталог и запускает
+.IR ./AppRun
+со всеми переданными аргументами.
+.PP
+.B bin/init.sh run
+использует эту обёртку для запуска виртуальной машины через
+.BR diskctl.sh (1).
+.SH OPTIONS
+У
+.B qemu.sh
+нет собственных опций. Все аргументы без изменений передаются встроенному
+лаунчеру QEMU
+.B AppRun
+; например,
+.B \-\-version
+или
+.B \-device
+интерпретируются самим QEMU.
+.PP
+Обёртка предназначена для пользователя и также вызывается из
+.BR "bin/init.sh run" .
+.SH FILES
+.TP
+.I opt/qemu/AppRun
+Исполняемый лаунчер встроенного дистрибутива QEMU.
+.SH EXIT STATUS
+Возвращает код выхода QEMU либо завершается с ненулевым кодом, если
+.I opt/qemu/AppRun
+отсутствует или не является исполняемым файлом.
+.SH EXAMPLES
+.TP
+.B ./bin/qemu.sh --version
+Показать версию встроенного QEMU.
+.TP
+.B ./bin/qemu.sh -device VGA,help
+Показать свойства устройства VGA.
+.SH SEE ALSO
+.BR init.sh (1),
+.BR diskctl.sh (1),
+.BR ichlasstadt (7)

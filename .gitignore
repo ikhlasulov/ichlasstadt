@@ -1,0 +1,17 @@
+# Сторонние бинарники QEMU и кэш
+/opt/
+/var/cache/
+
+# Локальные образы дисков и рабочие файлы OVMF
+/var/lib/ichlasstadt/
+
+# Установочные ISO и прошивки UEFI
+/share/ichlasstadt/images/
+/share/ichlasstadt/uefi/
+
+# Двоичные файлы и изображения
+*.iso
+*.img
+*.raw
+*.fd
+*.png

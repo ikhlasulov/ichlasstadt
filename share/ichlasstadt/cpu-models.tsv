@@ -1,0 +1,22 @@
+# База моделей CPU гостя.
+# ядра	потоки	model-id	запасная частота	архитектура QEMU
+1	1	Intel(R) Celeron(R) CPU 927UE	1.50GHz	IvyBridge-v2
+1	2	Intel(R) Celeron(R) CPU G470	2.00GHz	SandyBridge-v2
+2	2	Intel(R) Pentium(R) CPU G4520	3.60GHz	Skylake-Client-v4
+2	4	Intel(R) Core(TM) i3-6320 CPU	3.90GHz	Skylake-Client-v4
+4	4	Intel(R) Core(TM) i5-6600K CPU	3.50GHz	Skylake-Client-v4
+4	8	Intel(R) Core(TM) i7-6700K CPU	4.00GHz	Skylake-Client-v4
+6	6	Intel(R) Xeon(R) Bronze 3104 CPU	1.70GHz	Skylake-Server-v5
+6	12	Intel(R) Xeon(R) W-2135 CPU	3.70GHz	Skylake-Server-v5
+8	8	Intel(R) Xeon(R) Bronze 3106 CPU	1.70GHz	Skylake-Server-v5
+8	16	Intel(R) Core(TM) i7-9800X CPU	3.80GHz	Skylake-Server-v5
+10	20	Intel(R) Core(TM) i9-9900X CPU	3.50GHz	Skylake-Server-v5
+12	24	Intel(R) Core(TM) i9-9920X CPU	3.50GHz	Skylake-Server-v5
+14	28	Intel(R) Core(TM) i9-9940X CPU	3.30GHz	Skylake-Server-v5
+16	32	Intel(R) Core(TM) i9-9960X CPU	3.10GHz	Skylake-Server-v5
+18	36	Intel(R) Core(TM) i9-9980XE CPU	3.00GHz	Skylake-Server-v5
+20	40	Intel(R) Xeon(R) Gold 6148 CPU	2.40GHz	Skylake-Server-v5
+22	44	Intel(R) Xeon(R) Gold 6152 CPU	2.10GHz	Skylake-Server-v5
+24	48	Intel(R) Xeon(R) Platinum 8168 CPU	2.70GHz	Skylake-Server-v5
+26	52	Intel(R) Xeon(R) Platinum 8170 CPU	2.10GHz	Skylake-Server-v5
+28	56	Intel(R) Xeon(R) W-3175X CPU	3.10GHz	Skylake-Server-v5
