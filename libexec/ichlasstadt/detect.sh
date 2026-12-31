@@ -129,7 +129,7 @@ detect_cpu() {
     local allowed_raw cpu sibling_file sibling_raw siblings group core_groups host_cores
     local max_siblings cap_two cores threads model freq extra
     local group_cpus count idx c t tpc preferred_tpc best_idx best_cores best_pref
-    local available pref selected_idx guest_cores guest_threads
+    local available budget_cores pref selected_idx guest_cores guest_threads
     local eligible start pick thread pins pins_csv
     local -a allowed_list
     local -A allowed=()
@@ -232,10 +232,14 @@ detect_cpu() {
         exit 1
     fi
 
-    # Выбираем самый крупный профиль из базы, который помещается в доступные
-    # физические ядра хоста и соответствует поддержке SMT. Ядра гостю отдаются
-    # целиком, без резервирования части хосту. При равном числе ядер
-    # предпочитаем профиль с тем же числом потоков на ядро, что у хоста.
+    # Хосту резервируется хотя бы одно физическое ядро (если ядер больше
+    # одного), чтобы его потоки и потоки QEMU не оставались без CPU.
+    budget_cores=$(( host_cores - 1 ))
+    (( budget_cores < 1 )) && budget_cores=1
+
+    # Выбираем самый крупный профиль из базы, который помещается в бюджет
+    # физических ядер хоста и соответствует поддержке SMT. При равном числе
+    # ядер предпочитаем профиль с тем же числом потоков на ядро, что у хоста.
     preferred_tpc=1
     if (( max_siblings >= 2 )); then
         preferred_tpc=2
@@ -259,8 +263,9 @@ detect_cpu() {
         fi
         if (( tpc == 2 )); then
             available=$cap_two
+            (( available > budget_cores )) && available=$budget_cores
         else
-            available=$host_cores
+            available=$budget_cores
         fi
         if (( c > available )); then
             continue
@@ -341,5 +346,5 @@ printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$VM_CORES" "$VM_THREADS" "$VM_PIN_CPUS" "$CPU_MODEL" "$CPU_FALLBACK_FREQ" "$CPU_ARCH"
 printf '%s\n' "$FREQ"
 
-# 2026-12-31T13:43:02
-# sha256: 0ccfb220cda7d36c95f15043bb33239f5a11560e271135a6a6dd1afdb54030e4
+# 2026-12-31T18:43:09
+# sha256: 28c7890d6fae6c2c1a7009905463c51ea9ddf742a29360ff67bb8e9242b0a907
