@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=C
-[[ "${ICHLASSTADT_INTERNAL:-}" == 1 ]] || {
-    echo "run.sh — внутренний скрипт; запускайте через bin/init.sh run" >&2
-    exit 1
-}
+
+for c in readlink dirname; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "${0##*/}: не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
 
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
-HERE=$(cd -- "$(dirname -- "$SELF")" && pwd -P) || exit 1
-ROOT=$(cd -- "$HERE/../.." && pwd -P) || exit 1
+ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
+source "$ROOT/libexec/ichlasstadt/common.sh"
+require_cmds taskset flock mkdir sha256sum stat awk cp mv sleep rm
 
 REPAIR=0
 for arg in "$@"; do
@@ -16,21 +20,14 @@ for arg in "$@"; do
         -r|--repair) REPAIR=1 ;;
         *)
             echo "Неизвестный аргумент: $arg" >&2
-            echo "Использование: bin/init.sh run [-r|--repair]" >&2
+            echo "Использование: ./init.sh run [-r|--repair]" >&2
             exit 2
             ;;
     esac
 done
 
-for c in taskset flock mkdir sha256sum stat awk cp mv sleep id head tail; do
-    command -v "$c" >/dev/null 2>&1 || {
-        echo "Не найдена обязательная команда: $c" >&2
-        exit 1
-    }
-done
-
-QEMU="$ROOT/bin/qemu.sh"
-DISKCTL="$ROOT/bin/diskctl.sh"
+QEMU="$ROOT/libexec/ichlasstadt/qemu.sh"
+DISKCTL="$ROOT/libexec/ichlasstadt/diskctl.sh"
 KWIN_RULE="$ROOT/libexec/ichlasstadt/kwin-rule.sh"
 ISO="$ROOT/share/ichlasstadt/images/install.iso"
 VIRTIO_ISO="$ROOT/share/ichlasstadt/images/virtio.iso"
@@ -42,30 +39,26 @@ OVMF_VARS="$ROOT/var/lib/ichlasstadt/OVMF_VARS.fd"
 OVMF_VARS_GOLDEN="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.fd"
 OVMF_VARS_GOLDEN_META="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.meta"
 RUNTIME="${XDG_RUNTIME_DIR:?}/ichlasstadt"
-export QEMU DISKCTL ISO VIRTIO_ISO IMG EXT OVMF_CODE OVMF_VARS_ORIG REPAIR
+export ISO VIRTIO_ISO IMG EXT OVMF_CODE OVMF_VARS_ORIG REPAIR
 
 "$ROOT/libexec/ichlasstadt/verify.sh"
 
 # Не даём двум одновременным запускам перезаписывать общий OVMF_VARS.fd и
 # готовить снимок, пока работает предыдущая VM.
-mkdir -p -- "$RUNTIME" || {
-    echo "Не удалось создать каталог времени выполнения: $RUNTIME" >&2
-    exit 1
-}
+mkdir -p -- "$RUNTIME" || die "Не удалось создать каталог времени выполнения: $RUNTIME"
 exec 7>"$RUNTIME/run.lock"
-flock -n 7 || {
-    echo "Виртуальная машина уже запущена" >&2
-    exit 1
-}
+flock -n 7 || die "Виртуальная машина уже запущена"
 
 # Стартуем с инициализированного хранилища переменных UEFI ограниченного
 # размера. У сборки OVMF на 2 МБ маленький varstore: каждый раз использовать
 # исходный шаблон медленно, потому что OVMF заново инициализирует значения по
 # умолчанию, а накопление переменных запускает медленную сборку мусора раз в
 # несколько загрузок. Снимок после первого успешного запуска даёт и то и
-# другое: инициализированные переменные и отсутствие роста. Снимок действителен,
-# только если совпадает с текущими OVMF_CODE и OVMF_VARS.orig (в том числе по
-# SHA-256) и не был повреждён.
+# другое: инициализированные переменные и отсутствие роста. Действительный
+# снимок намеренно не обновляется последующими запусками (он фиксированный);
+# новый снимок сохраняется только при его отсутствии или недействительности.
+# Снимок действителен, только если совпадает с текущими OVMF_CODE и
+# OVMF_VARS.orig (в том числе по SHA-256) и не был повреждён.
 ovmf_code_sha=$(sha256sum -- "$OVMF_CODE" | awk '{print $1}')
 ovmf_vars_sha=$(sha256sum -- "$OVMF_VARS_ORIG" | awk '{print $1}')
 golden_ok=0
@@ -84,15 +77,11 @@ if [[ -s "$OVMF_VARS_GOLDEN" && -r "$OVMF_VARS_GOLDEN_META" &&
     fi
 fi
 if (( golden_ok )); then
-    cp -f -- "$OVMF_VARS_GOLDEN" "$OVMF_VARS" || {
-        echo "Не удалось восстановить $OVMF_VARS из снимка" >&2
-        exit 1
-    }
+    cp -f -- "$OVMF_VARS_GOLDEN" "$OVMF_VARS" ||
+        die "Не удалось восстановить $OVMF_VARS из снимка"
 else
-    cp -f -- "$OVMF_VARS_ORIG" "$OVMF_VARS" || {
-        echo "Не удалось восстановить $OVMF_VARS из исходного шаблона" >&2
-        exit 1
-    }
+    cp -f -- "$OVMF_VARS_ORIG" "$OVMF_VARS" ||
+        die "Не удалось восстановить $OVMF_VARS из исходного шаблона"
 fi
 
 HOST=$("$ROOT/libexec/ichlasstadt/detect.sh")
@@ -102,8 +91,9 @@ IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_ARCH <<< "${HOST
 FREQ=${HOST_LINES[2]}
 VM_VCPUS=$(( VM_CORES * VM_THREADS ))
 
-# Если экран хоста больше 1280x800, запускаем окно с ограничением разрешения
-# гостя до 1280x800. Иначе открываем полноэкранный режим в нативном разрешении.
+# Если экран хоста шире 1280 и выше 800, запускаем окно с ограничением
+# разрешения гостя до 1280x800. Иначе открываем полноэкранный режим в нативном
+# разрешении.
 WINDOW_XRES=1280
 WINDOW_YRES=800
 if (( XRES > WINDOW_XRES && YRES > WINDOW_YRES )); then
@@ -117,9 +107,12 @@ else
 fi
 
 if [[ "$SDL_FULLSCREEN" == off ]]; then
-    if ! "$KWIN_RULE" "$VGA_XRES" "$VGA_YRES"; then
-        echo "предупреждение: не удалось обновить правило KWin" >&2
-    fi
+    kwin_rule_args=("$VGA_XRES" "$VGA_YRES")
+else
+    kwin_rule_args=(--remove)
+fi
+if ! "$KWIN_RULE" "${kwin_rule_args[@]}"; then
+    echo "предупреждение: не удалось обновить правило KWin" >&2
 fi
 
 # Резервируем тройной буфер кадра 32 бита на пиксель под выбранное разрешение
@@ -167,8 +160,11 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 129' HUP
 
-set +e
+# На время запуска игнорируем сигналы: между порождением фонового процесса и
+# присваиванием qemu_pid ещё нечего завершать, а обработчик cleanup не должен
+# выйти, оставив только что запущенный QEMU без присмотра.
 trap '' INT TERM HUP
+set +e
 "$DISKCTL" run "$QEMU" \
     -name "Ichlasstadt,debug-threads=on" \
     -uuid 8f3c2a1b-7d4e-4f6a-9b0c-1d2e3f4a5b6c \
@@ -195,10 +191,6 @@ trap '' INT TERM HUP
     "${HD0_DEVICE[@]}" \
     -device virtio-blk-pci,drive=hd1,bus=pcie.0,addr=4 \
     "${CD_DEVICE[@]}" \
-    -nic none \
-    -serial none \
-    -parallel none \
-    -monitor none \
     -display "sdl,full-screen=$SDL_FULLSCREEN" &
 qemu_pid=$!
 trap 'cleanup; exit 130' INT
@@ -262,16 +254,17 @@ if [[ "$rc" == 0 && "$golden_ok" != 1 ]]; then
     tmp_meta="$OVMF_VARS_GOLDEN_META.tmp"
     if cp -f -- "$OVMF_VARS" "$tmp"; then
         new_golden_sha=$(sha256sum -- "$tmp" | awk '{print $1}')
-        printf '%s %s %s\n' "$ovmf_code_sha" "$ovmf_vars_sha" "$new_golden_sha" >"$tmp_meta" &&
-            mv -f -- "$tmp" "$OVMF_VARS_GOLDEN" &&
-            mv -f -- "$tmp_meta" "$OVMF_VARS_GOLDEN_META" || {
+        if ! { printf '%s %s %s\n' "$ovmf_code_sha" "$ovmf_vars_sha" "$new_golden_sha" >"$tmp_meta" &&
+               mv -f -- "$tmp" "$OVMF_VARS_GOLDEN" &&
+               mv -f -- "$tmp_meta" "$OVMF_VARS_GOLDEN_META"; }; then
+            rm -f -- "$tmp" "$tmp_meta"
             echo "предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
-        }
+        fi
     else
         echo "предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
     fi
 fi
 exit "$rc"
 
-# 2027-01-01T04:59:33
-# sha256: 59b0f34d52961b5ae5614b5c846469ccb3e5cc0e4666554048235c51284618a8
+# 2027-01-01T05:49:53
+# sha256: f5e2c28f463a1609809964f03734ca7490fac9e9d19b86fc144f94c74fe932c8

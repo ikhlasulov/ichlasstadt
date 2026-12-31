@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
+
+for c in readlink dirname; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "${0##*/}: не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
 
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
 ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
+source "$ROOT/libexec/ichlasstadt/common.sh"
+require_cmds xprop python3 grep sleep
 ICON_DATA="$ROOT/share/ichlasstadt/icon.xprop"
 ICON_SET="$ROOT/libexec/ichlasstadt/icon-set.py"
 
@@ -11,26 +21,13 @@ if [[ $# -ne 1 || ! "$pid" =~ ^[1-9][0-9]*$ ]]; then
     echo "Использование: window-decorate.sh PID" >&2
     exit 2
 fi
-
-for c in xprop python3; do
-    command -v "$c" >/dev/null 2>&1 || {
-        echo "window-decorate: не найдена обязательная команда: $c" >&2
-        exit 1
-    }
-done
-[[ -r "$ICON_DATA" ]] || {
-    echo "window-decorate: не найден файл значка: $ICON_DATA" >&2
-    exit 1
-}
-[[ -r "$ICON_SET" ]] || {
-    echo "window-decorate: не найден установщик значка: $ICON_SET" >&2
-    exit 1
-}
+[[ -r "$ICON_DATA" ]] || die "не найден файл значка: $ICON_DATA"
+[[ -r "$ICON_SET" ]] || die "не найден установщик значка: $ICON_SET"
 
 find_window() {
     local root w line
     root=$(xprop -root _NET_CLIENT_LIST 2>&1) || {
-        echo "window-decorate: не удалось прочитать список окон: $root" >&2
+        echo "${0##*/}: не удалось прочитать список окон: $root" >&2
         return 2
     }
     while read -r w; do
@@ -70,7 +67,7 @@ set_title() {
         return 0
     fi
     if [[ "$title_warn" != "$wid" ]]; then
-        echo "window-decorate: не удалось установить заголовок окна $wid: $err" >&2
+        echo "${0##*/}: не удалось установить заголовок окна $wid: $err" >&2
         title_warn=$wid
     fi
     return 1
@@ -85,7 +82,7 @@ set_icon() {
         return 0
     fi
     if [[ "$icon_warn" != "$wid" ]]; then
-        echo "window-decorate: не удалось установить иконку окна $wid: ${err:-код $rc}" >&2
+        echo "${0##*/}: не удалось установить иконку окна $wid: ${err:-код $rc}" >&2
         icon_warn=$wid
     fi
     return 1
@@ -149,5 +146,5 @@ while kill -0 "$pid" 2>/dev/null; do
     wid=""
 done
 
-# 2027-01-01T04:59:33
-# sha256: b77582742dedc8372465792d4f8a0ac1c6fb008917e0e1810e5d3622e66ef9e5
+# 2027-01-01T05:44:16
+# sha256: 8c23e6e4da0f4277fa60365313251b1c2484e601ebc3ab490dc2b22633a83d14

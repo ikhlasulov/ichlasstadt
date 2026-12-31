@@ -3,6 +3,9 @@
 !/opt/qemu/
 /opt/qemu/*
 !/opt/qemu/PLACEHOLDER
+!/opt/ntfs-3g/
+/opt/ntfs-3g/*
+!/opt/ntfs-3g/PLACEHOLDER
 
 # Локальные образы дисков и рабочие файлы OVMF (включая NVRAM)
 /var/lib/ichlasstadt/*
@@ -15,3 +18,4 @@
 
 # Локальные метаданные KDE с абсолютными путями
 /.directory
+__pycache__/

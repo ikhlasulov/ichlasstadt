@@ -2,8 +2,17 @@
 set -euo pipefail
 export LC_ALL=C
 
+for c in readlink dirname; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "${0##*/}: не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
+
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
-ROOT=$(cd -- "$(dirname -- "$SELF")/.." && pwd -P) || exit 1
+ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
+source "$ROOT/libexec/ichlasstadt/common.sh"
+require_cmds flock findmnt lsblk losetup fuser sudo umount id awk grep sleep mkdir cat rm
 
 IMG="$ROOT/var/lib/ichlasstadt/external.raw"
 MNT="$ROOT/mnt"
@@ -26,22 +35,6 @@ usage() {
   -h, --help             показать эту справку
 EOF
     exit "$status"
-}
-
-die() {
-    echo "diskctl: $*" >&2
-    exit 1
-}
-
-need() {
-    command -v "$1" >/dev/null 2>&1 || die "Не найдена обязательная команда: $1"
-}
-
-check_tools() {
-    local c
-    for c in flock findmnt lsblk losetup fuser sudo umount id awk grep sleep mkdir cat readlink rm; do
-        need "$c"
-    done
 }
 
 ensure_runtime() {
@@ -86,24 +79,45 @@ loop_for_source() {
 
 # Отсоединяет одно loop-устройство с короткими повторами: ntfs-3g/udev могут
 # ещё освобождать устройство сразу после размонтирования файловой системы.
+# Успех подтверждается повторным запросом списка loop-устройств образа, а не
+# кодом возврата losetup: ошибка доступа или транзиентный сбой не должны
+# выглядеть как успешное отсоединение.
 detach_loop() {
     local loop=$1 _
+    local loops l attached
     for _ in {1..30}; do
-        if ! losetup "$loop" >/dev/null 2>&1; then
+        if ! loops=$(losetup --noheadings --raw -O NAME -j "$IMG" 2>/dev/null); then
+            sleep 0.2
+            continue
+        fi
+        attached=0
+        for l in $loops; do
+            if [[ "$l" == "$loop" ]]; then
+                attached=1
+                break
+            fi
+        done
+        if (( ! attached )); then
             return 0
         fi
         if sudo losetup -d "$loop" >/dev/null 2>&1; then
-            return 0
+            # Перепроверяем состояние на следующей итерации, не считая успех
+            # команды detach доказательством отсоединения.
+            continue
         fi
         sleep 0.2
     done
     return 1
 }
 
+image_loops() {
+    losetup --noheadings -O NAME -j "$IMG" 2>/dev/null || true
+}
+
 # Отсоединяет loop-устройства, оставшиеся на образе (сбой, устаревшее состояние).
 cleanup_loops() {
     local l loops
-    loops=$(losetup --noheadings -O NAME -j "$IMG" 2>/dev/null || true)
+    loops=$(image_loops)
     [[ -n "$loops" ]] || return 0
     for l in $loops; do
         detach_loop "$l" || return 1
@@ -112,7 +126,7 @@ cleanup_loops() {
 }
 
 has_loops() {
-    [[ -n "$(losetup --noheadings -O NAME -j "$IMG" 2>/dev/null || true)" ]]
+    [[ -n "$(image_loops)" ]]
 }
 
 # Портативный ntfs-3g в opt/ntfs-3g: self-contained AppDir с sharun, своим
@@ -278,7 +292,11 @@ do_umount() {
     fi
 
     detach_loop "$loop" ||
-        die "Размонтировано, но $loop не удалось отсоединить. Запустите '$NAME umount' ещё раз."
+        die "Размонтировано, но $loop не удалось отсоединить. Запустите './init.sh umount' ещё раз."
+    if has_loops; then
+        cleanup_loops ||
+            die "Размонтировано, но остались loop-устройства для $IMG; запустите './init.sh umount' ещё раз."
+    fi
 
     echo "Размонтировано: $MNT"
 }
@@ -287,16 +305,16 @@ do_umount() {
 # использует это для запуска QEMU: пока QEMU работает, diskctl mount не трогает
 # external.raw.
 do_run() {
-    [[ $# -gt 0 ]] || usage
-    local c
-    for c in flock findmnt fuser mkdir; do
-        need "$c"
-    done
     ensure_runtime
     exec 8>"$VM_LOCK"
     flock -n 8 || die "external.raw смонтирован или запущена другая VM"
     if is_mounted; then
         die "external.raw смонтирован в $MNT"
+    fi
+    if has_loops; then
+        require_sudo
+        cleanup_loops ||
+            die "Не удалось отсоединить устаревшие loop-устройства для $IMG (его использует VM?)"
     fi
     if fuser "$IMG" >/dev/null 2>&1; then
         die "Образ диска используется другим процессом: $IMG"
@@ -305,19 +323,19 @@ do_run() {
 }
 
 [[ $# -ge 1 ]] || usage
+op=
 case "$1" in
     mount)      [[ $# -eq 1 ]] || usage; op=mount  ;;
     umount)     [[ $# -eq 1 ]] || usage; op=umount ;;
-    run)        shift; do_run "$@" ;;
+    run)        shift; [[ $# -gt 0 ]] || usage; op=run ;;
     -h|--help)  [[ $# -eq 1 ]] || usage; usage 0 ;;
     *)          usage ;;
 esac
-check_tools
-lock_ops
 case "$op" in
-    mount)  do_mount  ;;
-    umount) do_umount ;;
+    mount)  lock_ops; do_mount  ;;
+    umount) lock_ops; do_umount ;;
+    run)    do_run "$@" ;;
 esac
 
-# 2027-01-01T04:59:33
-# sha256: a00d745be33389c77bff5d8308655194d806593de559601bf3351bd0a24e67d4
+# 2027-01-01T05:49:53
+# sha256: 9f8235d157d36e4ac0fee66ea120d808b4987805014ceba923a2432b3808fbef

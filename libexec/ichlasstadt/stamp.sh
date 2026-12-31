@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
+
+for c in readlink dirname; do
+    command -v "$c" >/dev/null 2>&1 || {
+        echo "${0##*/}: не найдена обязательная команда: $c" >&2
+        exit 1
+    }
+done
 
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
-HERE=$(cd -- "$(dirname -- "$SELF")" && pwd -P) || exit 1
-ROOT=$(cd -- "$HERE/.." && pwd -P) || exit 1
+ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
+source "$ROOT/libexec/ichlasstadt/common.sh"
+require_cmds cat tail head awk sha256sum mktemp chmod mv rm date
 
 usage() {
     local status=${1:-2} fd=2
     [[ "$status" == 0 ]] && fd=1
     cat >&"$fd" <<'EOF'
-Использование: stamp.sh [-c|--check]
-Обновить подписи скриптов и проверить закреплённые хэши; с -c/--check только проверить.
+Использование: init.sh stamp [-c|--check]
+Команды:
+  -c, --check    проверить подписи скриптов и закреплённые хэши OVMF без изменений
+  -h, --help     показать эту справку
+Без опций обновить устаревшие подписи скриптов и проверить закреплённые хэши OVMF.
+Если закреплённые хэши OVMF устарели, они вручную обновляются в verify.sh, а команда завершается с кодом 1.
 EOF
     exit "$status"
 }
@@ -24,6 +37,8 @@ case "${1:-}" in
     *) usage ;;
 esac
 
+source "$ROOT/libexec/ichlasstadt/script-signature.sh"
+
 shopt -s nullglob
 scripts=("$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh "$ROOT"/libexec/ichlasstadt/*.py)
 now=$(date +%Y-%m-%dT%H:%M:%S)
@@ -35,13 +50,9 @@ trap 'if [[ -n "$tmp" ]]; then rm -f -- "$tmp"; fi' EXIT
 
 for script in "${scripts[@]}"; do
     checked=$((checked + 1))
-    last=$(tail -n 1 -- "$script")
-    prev=$(tail -n 2 -- "$script" | head -n 1)
-    expected=$(awk '{print $3}' <<<"$last")
-    actual=$(head -n -1 -- "$script" | sha256sum | awk '{print $1}')
     rel=${script#"$ROOT"/}
 
-    if [[ "$last" == "# sha256: "* && "$prev" =~ ^#\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$ && "$expected" == "$actual" ]]; then
+    if script_signature_valid "$script"; then
         continue
     fi
 
@@ -52,7 +63,7 @@ for script in "${scripts[@]}"; do
     fi
 
     trim=0
-    if [[ "$last" == "# sha256: "* && "$prev" =~ ^#\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$ ]]; then
+    if [[ "$SCRIPT_SIG_LAST" == "# sha256: "* && "$SCRIPT_SIG_PREV" =~ ^#\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$ ]]; then
         trim=2
         [[ -z "$(tail -n 3 -- "$script" | head -n 1)" ]] && trim=3
     fi
@@ -74,7 +85,7 @@ for script in "${scripts[@]}"; do
 done
 
 verify="$ROOT/libexec/ichlasstadt/verify.sh"
-verify_rel="libexec/ichlasstadt/verify.sh"
+verify_rel=${verify#"$ROOT"/}
 pinned_total=0
 pinned_stale=0
 
@@ -118,9 +129,9 @@ elif (( pinned_stale == 0 )); then
     echo "Готово: обновлено подписей — $updated, скриптов проверено — $checked, закреплённые хэши актуальны."
 else
     echo "Подписи обновлены: $updated из $checked скриптов." >&2
-    echo "Но осталось обновить закреплённых хэшей — $pinned_stale. После правки $verify_rel запустите stamp.sh снова." >&2
+    echo "Но осталось обновить закреплённых хэшей — $pinned_stale. После правки $verify_rel запустите init.sh stamp снова." >&2
     exit 1
 fi
 
-# 2027-01-01T04:59:46
-# sha256: 365fa524e90e5b3fe81773f9c9101e8e198556b1bf7b19ccde977d8b0abc67b6
+# 2027-01-01T05:49:53
+# sha256: 3ad3f493dab8bf05f4cd6e602891ad5d24462a3b1a589f7758f9bca8528be96e

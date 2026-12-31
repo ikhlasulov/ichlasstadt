@@ -1,15 +1,39 @@
 #!/usr/bin/env python3
 import ctypes
+import os
 import sys
 
+
+def fail(message, code=1):
+    print(f"icon-set.py: {message}", file=sys.stderr)
+    sys.exit(code)
+
+
+if os.environ.get("ICHLASSTADT_INTERNAL") != "1":
+    print("icon-set.py — внутренний скрипт; запускайте через ./init.sh",
+          file=sys.stderr)
+    sys.exit(1)
 if len(sys.argv) != 3:
-    sys.exit(2)
+    fail("Использование: icon-set.py ОКНО ФАЙЛ", 2)
 
-window = int(sys.argv[1], 16)
-with open(sys.argv[2], "rb") as f:
-    values = [int(x) for x in f.read().split(b",")]
+try:
+    window = int(sys.argv[1], 16)
+    with open(sys.argv[2], "rb") as f:
+        values = [int(x) for x in f.read().split(b",") if x.strip()]
+except (OSError, ValueError) as e:
+    fail(str(e))
 
-x11 = ctypes.CDLL("libX11.so.6")
+if len(values) < 2:
+    fail("файл значка пуст или повреждён")
+width, height = values[0], values[1]
+if width <= 0 or height <= 0 or len(values) != 2 + width * height:
+    fail("некорректные размеры или число пикселей в файле значка")
+
+try:
+    x11 = ctypes.CDLL("libX11.so.6")
+except OSError as e:
+    fail(f"не удалось загрузить libX11.so.6: {e}")
+
 x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
 x11.XOpenDisplay.restype = ctypes.c_void_p
 x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
@@ -24,7 +48,7 @@ x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
 
 display = x11.XOpenDisplay(None)
 if not display:
-    sys.exit(1)
+    fail("не удалось открыть X11-дисплей")
 
 ok = 0
 try:
@@ -39,5 +63,5 @@ finally:
 
 sys.exit(0 if ok else 1)
 
-# 2026-12-31T19:51:11
-# sha256: 30c650eec69b0d29aad82cff8f5ec4e6034c9a0657c999441b1800986e06b597
+# 2027-01-01T05:46:39
+# sha256: 97870c8c70a4cb185bdb583ba21184aafe3a8a0a6918bed742c4ae0178cfa823

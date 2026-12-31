@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=C
-[[ "${ICHLASSTADT_INTERNAL:-}" == 1 ]] || {
-    echo "detect.sh — внутренний скрипт; запускайте через bin/init.sh run" >&2
-    exit 1
-}
 
-SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
-HERE=$(cd -- "$(dirname -- "$SELF")" && pwd -P) || exit 1
-ROOT=$(cd -- "$HERE/../.." && pwd -P) || exit 1
-SYS=/sys/devices/system/cpu
-DB="$ROOT/share/ichlasstadt/cpu-models.tsv"
-
-for c in awk kscreen-doctor jq sort; do
+for c in readlink dirname; do
     command -v "$c" >/dev/null 2>&1 || {
-        echo "detect.sh: не найдена обязательная команда: $c" >&2
+        echo "${0##*/}: не найдена обязательная команда: $c" >&2
         exit 1
     }
 done
+
+SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
+ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
+source "$ROOT/libexec/ichlasstadt/common.sh"
+require_cmds awk kscreen-doctor jq sort
+SYS=/sys/devices/system/cpu
+DB="$ROOT/share/ichlasstadt/cpu-models.tsv"
 
 expand_cpu_list() {
     awk -v list="$1" 'BEGIN {
@@ -35,35 +32,19 @@ expand_cpu_list() {
 }
 
 ALLOWED_RAW=$(awk '/^Cpus_allowed_list:/ { print $2; exit }' /proc/self/status)
-[[ -n "$ALLOWED_RAW" ]] || {
-    echo "Не удалось определить доступные CPU хоста" >&2
-    exit 1
-}
+[[ -n "$ALLOWED_RAW" ]] || die "Не удалось определить доступные CPU хоста"
 mapfile -t ALLOWED_LIST < <(expand_cpu_list "$ALLOWED_RAW" | sort -un)
-(( ${#ALLOWED_LIST[@]} > 0 )) || {
-    echo "Не удалось определить доступные CPU хоста" >&2
-    exit 1
-}
-declare -A ALLOWED=()
-for cpu in "${ALLOWED_LIST[@]}"; do
-    ALLOWED["$cpu"]=1
-done
-[[ -r "$SYS/online" ]] || {
-    echo "Не удалось прочитать список онлайн-CPU: $SYS/online" >&2
-    exit 1
-}
+(( ${#ALLOWED_LIST[@]} > 0 )) || die "Не удалось определить доступные CPU хоста"
+[[ -r "$SYS/online" ]] || die "Не удалось прочитать список онлайн-CPU: $SYS/online"
 declare -A ONLINE=()
 while read -r cpu; do
     ONLINE["$cpu"]=1
 done < <(expand_cpu_list "$(<"$SYS/online")")
 
 detect_cpu() {
-    [[ -r "$DB" ]] || {
-        echo "База моделей CPU не найдена: $DB" >&2
-        exit 1
-    }
+    [[ -r "$DB" ]] || die "База моделей CPU не найдена: $DB"
 
-    local cpu sibling_file sibling_raw siblings group core_groups host_cores
+    local cpu sibling_file group core_groups host_cores
     local max_siblings cap_two cores threads model freq extra
     local group_cpus count idx c t tpc preferred_tpc best_idx best_cores best_pref
     local available budget_cores pref selected_idx guest_cores guest_threads
@@ -74,38 +55,73 @@ detect_cpu() {
     # Группируем разрешённые онлайн логические CPU по физическим ядрам.
     # Канонический ключ — отсортированный список доступных соседей, поэтому
     # ограниченный набор CPU или отключённый сосед не приведёт к расхождению
-    # топологии гостя с реальной картой привязки.
-    local -A seen_group=()
-    core_groups=()
+    # топологии гостя с реальной картой привязки. Все списки соседей
+    # разбираются одним awk, без отдельного awk/sort на каждый CPU.
+    local online_raw topo_input
+    topo_input=""
     for cpu in "${ALLOWED_LIST[@]}"; do
         [[ -n "${ONLINE[$cpu]:-}" ]] || continue
         sibling_file="$SYS/cpu$cpu/topology/thread_siblings_list"
-        [[ -r "$sibling_file" ]] || {
-            echo "Не удалось прочитать топологию CPU $cpu: $sibling_file" >&2
-            exit 1
-        }
-        sibling_raw=$(<"$sibling_file")
-        siblings=()
-        while read -r sibling; do
-            [[ -n "$sibling" ]] || continue
-            [[ -n "${ALLOWED[$sibling]:-}" && -n "${ONLINE[$sibling]:-}" ]] || continue
-            siblings+=("$sibling")
-        done < <(expand_cpu_list "$sibling_raw" | sort -un)
-        if (( ${#siblings[@]} == 0 )); then
-            siblings=("$cpu")
-        fi
-        group=$(IFS=,; printf '%s' "${siblings[*]}")
-        if [[ -z "${seen_group[$group]:-}" ]]; then
-            seen_group["$group"]=1
-            core_groups+=("$group")
-        fi
+        [[ -r "$sibling_file" ]] || die "Не удалось прочитать топологию CPU $cpu: $sibling_file"
+        topo_input+="$cpu"$'\t'"$(<"$sibling_file")"$'\n'
     done
+    online_raw=$(<"$SYS/online")
+    core_groups=()
+    mapfile -t core_groups < <(
+        printf '%s' "$topo_input" | awk -F'\t' \
+            -v allowed_list="$ALLOWED_RAW" -v online_list="$online_raw" '
+            function expand(list, out,   n, i, p, parts, range, cpu, count) {
+                count = 0
+                n = split(list, parts, ",")
+                for (i = 1; i <= n; i++) {
+                    p = parts[i]
+                    if (p ~ /^[0-9]+-[0-9]+$/) {
+                        split(p, range, "-")
+                        for (cpu = range[1] + 0; cpu <= range[2] + 0; cpu++) out[++count] = cpu
+                    } else if (p ~ /^[0-9]+$/) {
+                        out[++count] = p + 0
+                    }
+                }
+                return count
+            }
+            BEGIN {
+                n = expand(allowed_list, tmp)
+                for (i = 1; i <= n; i++) allowed[tmp[i]] = 1
+                n = expand(online_list, tmp)
+                for (i = 1; i <= n; i++) online[tmp[i]] = 1
+            }
+            {
+                cpu = $1 + 0
+                n = expand($2, tmp)
+                m = 0
+                for (i = 1; i <= n; i++) {
+                    v = tmp[i]
+                    if ((v in allowed) && (v in online)) vals[++m] = v
+                }
+                if (m == 0) vals[++m] = cpu
+                for (i = 2; i <= m; i++) {
+                    v = vals[i]
+                    for (j = i - 1; j >= 1 && vals[j] > v; j--) vals[j + 1] = vals[j]
+                    vals[j + 1] = v
+                }
+                key = ""
+                prev = -1
+                for (i = 1; i <= m; i++) {
+                    v = vals[i]
+                    if (v == prev) continue
+                    prev = v
+                    key = (key == "" ? v : key "," v)
+                }
+                if (!(key in seen)) {
+                    seen[key] = 1
+                    print key
+                }
+            }
+        '
+    )
 
     host_cores=${#core_groups[@]}
-    if (( host_cores == 0 )); then
-        echo "Не удалось определить топологию CPU хоста" >&2
-        exit 1
-    fi
+    (( host_cores > 0 )) || die "Не удалось определить топологию CPU хоста"
 
     max_siblings=1
     cap_two=0
@@ -123,20 +139,16 @@ detect_cpu() {
     while IFS=$'\t' read -r cores threads model freq arch extra; do
         [[ -n "${cores:-}" ]] || continue
         [[ "$cores" == \#* ]] && continue
-        if [[ ! "${cores:-}" =~ ^[0-9]+$ || ! "${threads:-}" =~ ^[0-9]+$ || -z "${model:-}" || -z "${freq:-}" || -z "${arch:-}" || -n "${extra:-}" ]]; then
-            echo "Некорректная строка базы моделей CPU в $DB" >&2
-            exit 1
-        fi
+        [[ "${cores:-}" =~ ^[0-9]+$ && "${threads:-}" =~ ^[0-9]+$ &&
+           -n "${model:-}" && -n "${freq:-}" && -n "${arch:-}" && -z "${extra:-}" ]] ||
+            die "Некорректная строка базы моделей CPU в $DB"
         db_cores+=("$cores")
         db_threads+=("$threads")
         db_model+=("$model")
         db_freq+=("$freq")
         db_arch+=("$arch")
     done < "$DB"
-    if (( ${#db_cores[@]} == 0 )); then
-        echo "База моделей CPU пуста: $DB" >&2
-        exit 1
-    fi
+    (( ${#db_cores[@]} > 0 )) || die "База моделей CPU пуста: $DB"
 
     # Хосту резервируется хотя бы одно физическое ядро (если ядер больше
     # одного), чтобы его потоки и потоки QEMU не оставались без CPU.
@@ -188,10 +200,7 @@ detect_cpu() {
         fi
     done
 
-    if (( best_idx < 0 )); then
-        echo "Не найден подходящий профиль CPU для хоста в $DB" >&2
-        exit 1
-    fi
+    (( best_idx >= 0 )) || die "Не найден подходящий профиль CPU для хоста в $DB"
     selected_idx=$best_idx
     guest_cores=${db_cores[$selected_idx]}
     guest_threads=$(( db_threads[$selected_idx] / db_cores[$selected_idx] ))
@@ -222,15 +231,23 @@ detect_cpu() {
 }
 
 detect_freq() {
-    local fallback="$1" cpu freq_file
+    local fallback="$1" cpu freq_file value max_freq=0
+    # Берём максимальную положительную частоту среди доступных online-CPU,
+    # чтобы результат не зависел от порядка CPU на гетерогенном хосте.
     for cpu in "${ALLOWED_LIST[@]}"; do
         [[ -n "${ONLINE[$cpu]:-}" ]] || continue
         freq_file="$SYS/cpu$cpu/cpufreq/cpuinfo_max_freq"
-        if [[ -r "$freq_file" ]]; then
-            awk '{ printf "%.2fGHz\n", $1 / 1000000 }' "$freq_file"
-            return 0
+        [[ -r "$freq_file" ]] || continue
+        value=$(<"$freq_file")
+        [[ "$value" =~ ^[0-9]+$ ]] || continue
+        if (( value > max_freq )); then
+            max_freq=$value
         fi
     done
+    if (( max_freq > 0 )); then
+        awk -v f="$max_freq" 'BEGIN { printf "%.2fGHz\n", f / 1000000 }'
+        return 0
+    fi
     printf '%s\n' "$fallback"
 }
 
@@ -244,16 +261,11 @@ RES=$(kscreen-doctor -j | jq -r '
              and (($scale | type) == "number") and $scale > 0)
     | (if ($rot == 2 or $rot == 8) then $m.size.height else $m.size.width end) as $w
     | (if ($rot == 2 or $rot == 8) then $m.size.width else $m.size.height end) as $h
-    | "\(($w / $scale) | round) \(($h / $scale) | round)"') || {
-    echo "Не удалось получить данные kscreen-doctor" >&2
-    exit 1
-}
+    | "\(($w / $scale) | round) \(($h / $scale) | round)"') ||
+    die "Не удалось получить данные kscreen-doctor"
 read -r XRES YRES <<< "$RES"
 [[ "${XRES:-}" =~ ^[0-9]+$ && "${YRES:-}" =~ ^[0-9]+$ ]] &&
-    (( XRES > 0 && YRES > 0 )) || {
-    echo "Не удалось определить разрешение экрана хоста" >&2
-    exit 1
-}
+    (( XRES > 0 && YRES > 0 )) || die "Не удалось определить разрешение экрана хоста"
 CPU=$(detect_cpu)
 IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_FALLBACK_FREQ CPU_ARCH <<< "$CPU"
 FREQ=$(detect_freq "$CPU_FALLBACK_FREQ")
@@ -263,5 +275,5 @@ printf '%s\t%s\t%s\t%s\t%s\n' \
     "$VM_CORES" "$VM_THREADS" "$VM_PIN_CPUS" "$CPU_MODEL" "$CPU_ARCH"
 printf '%s\n' "$FREQ"
 
-# 2027-01-01T04:59:33
-# sha256: d4660c7f78b802c0b36488124c82092e8c894479cb112702014c3974c3c3e5b5
+# 2027-01-01T05:46:39
+# sha256: 6c890f816c8c1d8aa514575fbe0607c37e7a898f70a957399957b2be3b9408b8
