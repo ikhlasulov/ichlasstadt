@@ -1,4 +1,4 @@
-# Сторонние бинарники QEMU
+# Сторонние бинарники (QEMU, ntfs-3g)
 /opt/*
 !/opt/qemu/
 /opt/qemu/*
