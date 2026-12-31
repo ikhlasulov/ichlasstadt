@@ -40,16 +40,17 @@ RULE=ichlasstadt-fixed-size
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrulesrc"
 PENDING="${XDG_RUNTIME_DIR:?}/ichlasstadt/kwin-rule.reload"
 
+# Qt-утилиты KDE требуют UTF-8 локаль, иначе предупреждают в терминале.
 read_cfg() {
-    kreadconfig6 --file "$CFG" --group "$1" --key "$2" 2>/dev/null
+    LC_ALL=C.UTF-8 kreadconfig6 --file "$CFG" --group "$1" --key "$2" 2>/dev/null
 }
 
 write_cfg() {
-    kwriteconfig6 --file "$CFG" --group "$1" --key "$2" "$3"
+    LC_ALL=C.UTF-8 kwriteconfig6 --file "$CFG" --group "$1" --key "$2" "$3"
 }
 
 delete_cfg() {
-    kwriteconfig6 --file "$CFG" --group "$1" --key "$2" --delete
+    LC_ALL=C.UTF-8 kwriteconfig6 --file "$CFG" --group "$1" --key "$2" --delete
 }
 
 changed=0
@@ -122,7 +123,7 @@ fi
 pending=0
 [[ -e "$PENDING" ]] && pending=1
 if (( changed || pending )); then
-    if qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1; then
+    if LC_ALL=C.UTF-8 qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1; then
         rm -f -- "$PENDING"
     else
         mkdir -p -- "${PENDING%/*}" 2>/dev/null || true
@@ -131,5 +132,5 @@ if (( changed || pending )); then
     fi
 fi
 
-# 2027-01-01T06:16:37
-# sha256: efe10f635404a36f73c4963bb5e5134b4e1a40dd7b6dac6520b4eb3fbb2bcca5
+# 2027-01-01T06:24:16
+# sha256: ed55970dafff4942cab3b8634847e20df6f63846c818eec509af6b8dce6d4d90

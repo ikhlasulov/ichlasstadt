@@ -250,7 +250,9 @@ detect_freq() {
     printf '%s\n' "$fallback"
 }
 
-RES=$(kscreen-doctor -j | jq -r '
+# Qt-утилиты KDE требуют UTF-8 локаль, иначе предупреждают в терминале;
+# для разбора и сортировки в остальной части скрипта сохраняется LC_ALL=C.
+RES=$(LC_ALL=C.UTF-8 kscreen-doctor -j | jq -r '
     [.outputs[] | select(.enabled and .connected)] | sort_by(.priority) | .[0]
     | select(.) | . as $o
     | ($o.modes[] | select(.id == $o.currentModeId)) as $m
@@ -276,5 +278,5 @@ printf '%s\t%s\t%s\t%s\t%s\n' \
     "$VM_CORES" "$VM_THREADS" "$VM_PIN_CPUS" "$CPU_MODEL" "$CPU_ARCH"
 printf '%s\n' "$FREQ"
 
-# 2027-01-01T06:14:03
-# sha256: 431a0a1ef59679e993e2d2d152cd0cef8189987e0cb7c0d0522a32f6fd3b7bd8
+# 2027-01-01T06:24:16
+# sha256: ba9e2aaca2e902415755fb1ad37909145609361bbcde6a71f9b43f5f65e46daf
