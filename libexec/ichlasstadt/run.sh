@@ -23,6 +23,7 @@ done
 
 QEMU="$ROOT/bin/qemu.sh"
 DISKCTL="$ROOT/bin/diskctl.sh"
+KWIN_RULE="$ROOT/libexec/ichlasstadt/kwin-rule.sh"
 ISO="$ROOT/share/ichlasstadt/images/install.iso"
 VIRTIO_ISO="$ROOT/share/ichlasstadt/images/virtio.iso"
 IMG="$ROOT/var/lib/ichlasstadt/internal.raw"
@@ -57,14 +58,20 @@ VM_VCPUS=$(( VM_CORES * VM_THREADS ))
 
 # Если экран хоста больше 1280x800, запускаем окно с ограничением разрешения
 # гостя до 1280x800. Иначе открываем полноэкранный режим в нативном разрешении.
-if (( XRES > 1280 && YRES > 800 )); then
-    VGA_XRES=1280
-    VGA_YRES=800
+WINDOW_XRES=1280
+WINDOW_YRES=800
+if (( XRES > WINDOW_XRES && YRES > WINDOW_YRES )); then
+    VGA_XRES=$WINDOW_XRES
+    VGA_YRES=$WINDOW_YRES
     SDL_FULLSCREEN=off
 else
     VGA_XRES=$XRES
     VGA_YRES=$YRES
     SDL_FULLSCREEN=on
+fi
+
+if [[ "$SDL_FULLSCREEN" == off && -x "$KWIN_RULE" ]]; then
+    "$KWIN_RULE" "$VGA_XRES" "$VGA_YRES" || true
 fi
 
 # Резервируем тройной буфер кадра 32 бита на пиксель под выбранное разрешение
@@ -187,5 +194,5 @@ if [[ "$rc" == 0 && ! -s "$OVMF_VARS_GOLDEN" ]]; then
 fi
 exit "$rc"
 
-# 2026-12-31T19:33:22
-# sha256: 2b29619b596f6314953303f0ffd56795cec2cbceb3cd545e9456839b31b9195e
+# 2026-12-31T20:15:09
+# sha256: fde570038f6859dcc989a31b2527531997c50a6c1d4fd5cd69cb670d01c9dac2

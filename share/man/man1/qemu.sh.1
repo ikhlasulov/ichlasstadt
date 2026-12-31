@@ -15,21 +15,17 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 Для окон SDL обёртка выставляет класс окна
 .B Ichlasstadt
 для связи с ярлыком
-.IR ~/.local/share/applications/Ichlasstadt.desktop ,
-а при наличии X11/XWayland задаёт заголовок
+.IR ~/.local/share/applications/Ichlasstadt.desktop .
+При наличии X11/XWayland она запускает
+.IR libexec/ichlasstadt/window-decorate.sh ,
+который задаёт окну заголовок
 .B Ichlasstadt
-и иконку
-.I share/ichlasstadt/icon.png
+и иконку из
+.I share/ichlasstadt/icon.xprop
 через
 .BR xprop (1)
 и
 .IR libexec/ichlasstadt/icon-set.py .
-В KDE обёртка также при запуске добавляет или обновляет правило KWin
-.B ichlasstadt-fixed-size
-для окна с классом
-.B Ichlasstadt
-с фиксированным размером 1280x800, чтобы окно не прыгало при смене
-видеорежима гостем.
 .PP
 .B bin/init.sh run
 использует эту обёртку для запуска виртуальной машины через
@@ -53,19 +49,20 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 .I opt/qemu/AppRun
 Исполняемый лаунчер встроенного дистрибутива QEMU.
 .TP
-.I share/ichlasstadt/icon.png, share/ichlasstadt/icon.xprop
-Иконка окна и подготовленные для X11 данные значков.
+.I share/ichlasstadt/icon.png
+Исходный значок проекта.
+.TP
+.I share/ichlasstadt/icon.xprop
+Данные значка 64x64 для окна X11, подготовленные из
+.IR share/ichlasstadt/icon.png .
+.TP
+.I libexec/ichlasstadt/window-decorate.sh
+Поиск окна QEMU по PID и установка заголовка и иконки X11.
 .TP
 .I libexec/ichlasstadt/icon-set.py
 Установка свойства
 .B _NET_WM_ICON
 окна X11.
-.TP
-.I libexec/ichlasstadt/kwin-rule.sh
-Добавление и обновление правила KWin
-.B ichlasstadt-fixed-size
-в
-.IR ~/.config/kwinrulesrc .
 .SH EXIT STATUS
 Возвращает код выхода QEMU либо завершается с ненулевым кодом, если
 .I opt/qemu/AppRun

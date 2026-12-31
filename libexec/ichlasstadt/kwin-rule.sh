@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Правило KWin для окна SDL: фиксирует размер окна 1280x800, чтобы оно не
-# прыгало при смене видеорежима гостем. Вызывается обёрткой qemu.sh.
+# Правило KWin для окна SDL: фиксирует переданный размер окна, чтобы оно не
+# прыгало при смене видеорежима гостем. Вызывается из run.sh.
+WIDTH=${1:-}
+HEIGHT=${2:-}
+if [[ $# -ne 2 || ! "$WIDTH" =~ ^[0-9]+$ || ! "$HEIGHT" =~ ^[0-9]+$ ]]; then
+    echo "Использование: kwin-rule.sh ШИРИНА ВЫСОТА" >&2
+    exit 2
+fi
 [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]] || exit 0
 
 RULE=ichlasstadt-fixed-size
@@ -46,10 +52,11 @@ set_rule() {
     fi
 }
 
-set_rule Description "Ichlasstadt — фиксированный размер окна 1280x800"
-set_rule minsize "1280,800"
+SIZE="$WIDTH,$HEIGHT"
+set_rule Description "Ichlasstadt — фиксированный размер окна ${WIDTH}x${HEIGHT}"
+set_rule minsize "$SIZE"
 set_rule minsizerule 2
-set_rule maxsize "1280,800"
+set_rule maxsize "$SIZE"
 set_rule maxsizerule 2
 set_rule wmclass "Ichlasstadt"
 set_rule wmclassmatch 1
@@ -66,5 +73,5 @@ if (( changed )); then
     fi
 fi
 
-# 2026-12-31T20:07:54
-# sha256: 27f39d9726f9d75d8ee42f6f8d1168e7202aa421bac1a44ad1489ae5af6360d9
+# 2026-12-31T20:15:09
+# sha256: 4d280adcbae4e2b1ffc4f70885d102cab3ea9f917da9af3ff229dc0d013b5c52

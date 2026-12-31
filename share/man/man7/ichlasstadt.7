@@ -46,6 +46,9 @@ FHS: пользовательские команды в
 .I libexec/ichlasstadt/detect.sh
 Определение разрешения, звука, топологии/профиля CPU и частоты.
 .TP
+.I libexec/ichlasstadt/window-decorate.sh
+Поиск окна QEMU по PID и установка заголовка и иконки X11.
+.TP
 .I libexec/ichlasstadt/icon-set.py
 Установка свойства
 .B _NET_WM_ICON
@@ -54,7 +57,7 @@ FHS: пользовательские команды в
 .I libexec/ichlasstadt/kwin-rule.sh
 Добавление правила KWin
 .B ichlasstadt-fixed-size
-с фиксированным размером окна SDL 1280x800.
+с заданным размером окна SDL.
 .TP
 .I opt/qemu/
 Встроенный дистрибутив QEMU AppImage/AppRun.
@@ -65,9 +68,11 @@ FHS: пользовательские команды в
 .I share/ichlasstadt/uefi/
 Код OVMF и исходный шаблон переменных UEFI.
 .TP
-.I share/ichlasstadt/icon.png, share/ichlasstadt/icon.xprop
-Значок проекта, используемый как иконка окна QEMU и ярлыка, и
-подготовленные для X11 данные значков.
+.I share/ichlasstadt/icon.png
+Значок проекта для ярлыка.
+.TP
+.I share/ichlasstadt/icon.xprop
+Подготовленные из него данные значка 64x64 для окна QEMU.
 .TP
 .I share/ichlasstadt/cpu\-models.tsv
 База моделей CPU гостя: ядра гостя, общее число потоков, имя model\-id,
@@ -277,8 +282,11 @@ OVMF_VARS_ORIG, OVMF_VARS), запускает проверку и опреде�
 под выбранное разрешение. Запускает QEMU через
 .BR "diskctl.sh run" ,
 привязывает потоки vCPU к найденным CPU хоста и ждёт завершения QEMU.
-Заголовок, значок и фиксированный размер окна в KDE задаёт обёртка
-.BR qemu.sh (1).
+Заголовок и значок окна задаёт обёртка
+.BR qemu.sh (1),
+а правило KWin с фиксированным размером окна в KDE применяет
+.I kwin-rule.sh
+при оконном запуске.
 .TP
 .B libexec/ichlasstadt/verify.sh
 Проверяет подписи даты/хэша каждого скрипта в
@@ -318,7 +326,8 @@ Mutter через gdbus, wayland\-info, wlr\-randr, xrandr (предпочита
 после запятой, а иначе использует запасную частоту выбранного профиля.
 .TP
 .B bin/qemu.sh
-Переходит в opt/qemu/ и запускает AppRun с заданными аргументами. См.
+Переходит в opt/qemu/ и запускает AppRun с заданными аргументами;
+для окон SDL выставляет класс, заголовок и значок. См.
 .BR qemu.sh (1).
 .SH DISKCTL IMPLEMENTATION
 .TP
@@ -382,12 +391,14 @@ diskctl.sh он печатает строку с новым закреплённ
 использовать
 .BR init.sh .
 Вспомогательные
-.I libexec/ichlasstadt/icon-set.py
+.I libexec/ichlasstadt/window-decorate.sh
 и
-.I libexec/ichlasstadt/kwin-rule.sh
+.I libexec/ichlasstadt/icon-set.py
 вызываются обёрткой
 .BR qemu.sh (1)
-для установки значка окна X11 и правила KWin с фиксированным размером окна.
+для установки заголовка и значка окна X11, а
+.I libexec/ichlasstadt/kwin-rule.sh
+— при оконном запуске ВМ для правила KWin с фиксированным размером окна.
 .B bin/diskctl.sh
 самодостаточен и не загружает модулей.
 .PP

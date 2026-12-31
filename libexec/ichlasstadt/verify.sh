@@ -41,7 +41,7 @@ for script in "$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh "$ROOT"/libexec/
     }
 done
 
-verify_sha256 "$QEMU" 042bb303d2d50461b779db2b593c1716f81fe32c35b5939a16655a6c9b8718e7
+verify_sha256 "$QEMU" 6a9a4a5e8c9a74fc6671e3173013efb48ccab7d8b75c5b4668316e52fb48ef85
 verify_sha256 "$DISKCTL" 6dd45d7d580d8b09f119a7aad62cc803d0eb5b98334af6897b268d705a17649c
 verify_sha256 "$OVMF_CODE" 6dcda1b2096375384c436de6335d6091097221e2661adfe78cb666ddfb865fd5
 verify_sha256 "$OVMF_VARS_ORIG" 6ed987af3a3c155be71665f510eae3e007eda9b8b94afd59d45e91c4a11565cc
@@ -82,5 +82,5 @@ if [[ "$REPAIR" == 1 ]]; then
     done
 fi
 
-# 2026-12-31T20:08:01
-# sha256: 8d8190abf2d6eeba53a6d53d2d9756ee2c4e6d8447960d6d6d6028d96c7032b8
+# 2026-12-31T20:15:14
+# sha256: 154bd46b84f13f821c863b65b59c003ef99a2df7ba9bfa808d3abca99d8fc16c

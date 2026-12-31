@@ -52,10 +52,15 @@ CPU из выбранного профиля, дисплей SDL, звук HDA �
 Если разрешение экрана хоста больше 1280x800, ВМ запускается в окне, а
 разрешение гостя и VGA ограничивается 1280x800; иначе дисплей открывается
 полноэкранно в нативном разрешении хоста.
-Заголовок Ichlasstadt и значок
-.I share/ichlasstadt/icon.png
-окну задаёт обёртка
-.BR qemu.sh (1).
+Заголовок Ichlasstadt и значок окна задаёт обёртка
+.BR qemu.sh (1);
+её значок подготовлен из
+.IR share/ichlasstadt/icon.png .
+В KDE при запуске в окне
+.I libexec/ichlasstadt/kwin-rule.sh
+добавляет или обновляет правило
+.B ichlasstadt-fixed-size
+с размером 1280x800.
 Адаптер стандартной VGA получает
 .B vgamem_mb
 в зависимости от выбранного разрешения VGA: тройной буфер 32 бита на пиксель,
@@ -260,12 +265,14 @@ ISO-образы не хэшируются и не проверяются.
 .BR "bin/init.sh run" ;
 при прямом запуске они завершаются с кодом 1.
 Вспомогательные
-.I libexec/ichlasstadt/icon-set.py
+.I libexec/ichlasstadt/window-decorate.sh
 и
-.I libexec/ichlasstadt/kwin-rule.sh
+.I libexec/ichlasstadt/icon-set.py
 вызываются обёрткой
 .BR qemu.sh (1)
-для установки значка окна X11 и правила KWin с фиксированным размером окна.
+для установки заголовка и значка окна X11, а
+.I libexec/ichlasstadt/kwin-rule.sh
+— при запуске ВМ в KDE для правила KWin с фиксированным размером окна.
 .B bin/diskctl.sh
 самодостаточен и не подключает модули. Запускайте
 .BR init.sh ,
@@ -287,15 +294,18 @@ ISO-образы не хэшируются и не проверяются.
 .I libexec/ichlasstadt/detect.sh
 Определение разрешения экрана, звука, топологии/профиля CPU и частоты.
 .TP
+.I libexec/ichlasstadt/window-decorate.sh
+Поиск окна QEMU по PID и установка заголовка и иконки X11 для обёртки qemu.sh.
+.TP
 .I libexec/ichlasstadt/icon-set.py
-Вспомогательная установка значка окна X11 для обёртки qemu.sh.
+Вспомогательная установка значка окна X11 для window-decorate.sh.
 .TP
 .I libexec/ichlasstadt/kwin-rule.sh
-Добавление правила KWin
+Добавление или обновление правила KWin
 .B ichlasstadt-fixed-size
 в
 .I ~/.config/kwinrulesrc
-при запуске окна SDL в KDE.
+с переданным размером окна при запуске окна SDL в KDE.
 .TP
 .I share/ichlasstadt/images/install.iso, share/ichlasstadt/images/virtio.iso
 ISO-образы для режима repair.
