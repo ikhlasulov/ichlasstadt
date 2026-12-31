@@ -55,16 +55,25 @@ IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_FALLBACK_FREQ CP
 FREQ=${HOST_LINES[3]}
 VM_VCPUS=$(( VM_CORES * VM_THREADS ))
 
-# Резервируем тройной буфер кадра 32 бита на пиксель под разрешение хоста и
-# округляем вверх до степени двойки. Минимум оставляем 64 МБ, максимум — 256 МБ:
-# BAR стандартной VGA 32-битный, поэтому большие PCI-отображения не поддерживаются.
-VGAMEM_BYTES=$(( XRES * YRES * 4 * 3 ))
+# Если экран хоста больше 1280x800, запускаем окно с ограничением разрешения
+# гостя до 1280x800. Иначе открываем полноэкранный режим в нативном разрешении.
+if (( XRES > 1280 && YRES > 800 )); then
+    VGA_XRES=1280
+    VGA_YRES=800
+    SDL_FULLSCREEN=off
+else
+    VGA_XRES=$XRES
+    VGA_YRES=$YRES
+    SDL_FULLSCREEN=on
+fi
+
+# Резервируем тройной буфер кадра 32 бита на пиксель под выбранное разрешение
+# VGA и округляем вверх до степени двойки. Для 1280x800 это максимум 16 МБ.
+VGAMEM_BYTES=$(( VGA_XRES * VGA_YRES * 4 * 3 ))
 VGAMEM_MB=1
-while (( VGAMEM_MB < 256 && VGAMEM_MB * 1048576 < VGAMEM_BYTES )); do
+while (( VGAMEM_MB * 1048576 < VGAMEM_BYTES )); do
     VGAMEM_MB=$(( VGAMEM_MB * 2 ))
 done
-(( VGAMEM_MB < 64 )) && VGAMEM_MB=64
-(( VGAMEM_MB > 256 )) && VGAMEM_MB=256
 
 CD_DRIVE=()
 CD_DEVICE=()
@@ -109,7 +118,7 @@ set +e
     -rtc base=localtime,driftfix=slew \
     -global ICH9-LPC.disable_s3=1 \
     -global ICH9-LPC.disable_s4=1 \
-    -device VGA,vgamem_mb=$VGAMEM_MB,edid=on,xres=$XRES,yres=$YRES,xmax=$XRES,ymax=$YRES,bus=pcie.0,addr=2 \
+    -device VGA,vgamem_mb=$VGAMEM_MB,edid=on,xres=$VGA_XRES,yres=$VGA_YRES,xmax=$VGA_XRES,ymax=$VGA_YRES,bus=pcie.0,addr=2 \
     -device ich9-usb-uhci1,id=usb,bus=pcie.0,addr=1d.0 \
     -device usb-mouse,bus=usb.0 \
     -audiodev "$AUDIO",id=snd0 \
@@ -125,7 +134,7 @@ set +e
     -serial none \
     -parallel none \
     -monitor none \
-    -display sdl,full-screen=on &
+    -display "sdl,full-screen=$SDL_FULLSCREEN" &
 qemu_pid=$!
 
 if command -v taskset >/dev/null 2>&1; then
@@ -178,5 +187,5 @@ if [[ "$rc" == 0 && ! -s "$OVMF_VARS_GOLDEN" ]]; then
 fi
 exit "$rc"
 
-# 2026-12-31T13:43:02
-# sha256: 4117898bb750bb06a62b9ff04826bba04ee4a5cd2db848accddfb6824527eb22
+# 2026-12-31T19:33:22
+# sha256: 2b29619b596f6314953303f0ffd56795cec2cbceb3cd545e9456839b31b9195e
