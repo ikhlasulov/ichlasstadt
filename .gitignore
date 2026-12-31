@@ -1,9 +1,8 @@
-# Сторонние бинарники QEMU и кэш
+# Сторонние бинарники QEMU
 /opt/*
 !/opt/qemu/
 /opt/qemu/*
 !/opt/qemu/PLACEHOLDER
-/var/cache/
 
 # Локальные образы дисков и рабочие файлы OVMF (включая NVRAM)
 /var/lib/ichlasstadt/*
