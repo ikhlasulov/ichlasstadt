@@ -19,13 +19,10 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 для связи с ярлыком
 .IR ~/.local/share/applications/Ichlasstadt.desktop .
 Если в аргументах явно выбран SDL-дисплей
-.PQ например, "\fB\-display sdl,full\-screen=off\fR"
-и задана переменная
-.BR DISPLAY
-(в сеансе KDE Plasma это XWayland), обёртка дополнительно выбирает
-видеодрайвер SDL
+.PQ например, "\fB\-display sdl,full\-screen=off\fR" ,
+обёртка дополнительно выбирает видеодрайвер SDL
 .B x11
-и запускает
+(в KDE Plasma это XWayland) и запускает
 .IR libexec/ichlasstadt/window-decorate.sh ,
 который задаёт окну заголовок
 .B Ichlasstadt
@@ -36,14 +33,10 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 и
 .IR libexec/ichlasstadt/icon-set.py .
 Для работы декоратора нужны
-.BR xprop (1)
+.BR xprop (1) ,
+.BR python3 (1)
 и
-.BR python3 (1) ;
-без SDL-дисплея или
-.B DISPLAY
-декоратор не запускается, а переменная
-.B SDL_VIDEODRIVER
-не переопределяется.
+.IR libX11.so.6 .
 .PP
 .B bin/init.sh run
 использует эту обёртку для запуска виртуальной машины через

@@ -8,7 +8,7 @@ ROOT=$(cd -- "$(dirname -- "$SELF")/.." && pwd -P) || exit 1
 IMG="$ROOT/var/lib/ichlasstadt/external.raw"
 MNT="$ROOT/mnt"
 BUNDLE="$ROOT/opt/ntfs-3g"
-RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ichlasstadt"
+RUNTIME="${XDG_RUNTIME_DIR:?}/ichlasstadt"
 OP_LOCK="$RUNTIME/diskctl.lock"
 VM_LOCK="$RUNTIME/diskctl.mount.lock"
 
@@ -39,7 +39,7 @@ need() {
 
 check_tools() {
     local c
-    for c in flock findmnt lsblk losetup fuser sudo umount id awk grep tr sleep mkdir cat readlink rm; do
+    for c in flock findmnt lsblk losetup fuser sudo umount id awk grep sleep mkdir cat readlink rm; do
         need "$c"
     done
 }
@@ -65,23 +65,9 @@ is_mounted() {
     findmnt -rno TARGET "$MNT" >/dev/null 2>&1
 }
 
-# PID, держащие образ открытым, кроме вспомогательного ntfs-3g нашего монтирования.
+# PID, держащие образ открытым.
 holders() {
-    local pid comm cmd pids mounted=0
-    if is_mounted; then
-        mounted=1
-    fi
-    pids=$(fuser "$IMG" 2>/dev/null || true)
-    for pid in $pids; do
-        comm=$(cat "/proc/$pid/comm" 2>/dev/null || true)
-        if [[ "$comm" == ntfs-3g && $mounted -eq 1 ]]; then
-            cmd=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null || true)
-            if grep -Fxq -- "$MNT" <<<"$cmd"; then
-                continue
-            fi
-        fi
-        echo "$pid"
-    done
+    fuser "$IMG" 2>/dev/null || true
 }
 
 # Возвращает loop-устройство источника монтирования, только если оно
@@ -123,6 +109,10 @@ cleanup_loops() {
         detach_loop "$l" || return 1
     done
     return 0
+}
+
+has_loops() {
+    [[ -n "$(losetup --noheadings -O NAME -j "$IMG" 2>/dev/null || true)" ]]
 }
 
 # Портативный ntfs-3g в opt/ntfs-3g: self-contained AppDir с sharun, своим
@@ -223,7 +213,7 @@ do_mount() {
 
     check_ntfs3g
 
-    if losetup --noheadings -O NAME -j "$IMG" 2>/dev/null | grep -q .; then
+    if has_loops; then
         cleanup_loops || die "Не удалось отсоединить устаревшее loop-устройство для $IMG (его использует VM?)"
     fi
 
@@ -241,6 +231,9 @@ do_mount() {
     if ! sudo "$BUNDLE/AppRun" \
         -o "uid=$(id -u),gid=$(id -g),allow_other" \
         "$part" "$MNT" 9>&- 8>&-; then
+        if is_mounted; then
+            sudo umount "$MNT" >/dev/null 2>&1 || true
+        fi
         cleanup_loops || true
         die "Монтирование не удалось (см. ошибку выше)"
     fi
@@ -257,7 +250,10 @@ do_umount() {
     exec 8>"$VM_LOCK"
     flock -n 8 || die "external.raw используется запущенной VM или другой операцией"
     if ! is_mounted; then
-        if losetup --noheadings -O NAME -j "$IMG" 2>/dev/null | grep -q .; then
+        if has_loops; then
+            local hold
+            hold=$(holders)
+            [[ -z "$hold" ]] || die "Образ диска используется PID: $hold (запущена ли VM?)"
             require_sudo
             cleanup_loops || die "Не удалось отсоединить устаревшие loop-устройства для $IMG"
         fi
@@ -323,5 +319,5 @@ case "$op" in
     umount) do_umount ;;
 esac
 
-# 2026-12-31T22:16:24
-# sha256: 08aebd532ab44c339257ee3fb2fc6388a00b394593e2e0633c9298907ce8a0e8
+# 2027-01-01T04:59:33
+# sha256: a00d745be33389c77bff5d8308655194d806593de559601bf3351bd0a24e67d4

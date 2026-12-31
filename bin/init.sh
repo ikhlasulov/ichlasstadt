@@ -14,7 +14,7 @@ usage() {
   run [-r|--repair]     запустить виртуальную машину (по умолчанию)
   mount                 смонтировать external.raw в mnt/
   umount                размонтировать mnt/ и отсоединить loop-устройство
-  stamp [--check]       обновить хэши скриптов (--check — только проверить)
+  stamp [-c|--check]    обновить хэши скриптов (-c/--check — только проверить)
   -h, --help            показать эту справку
 EOF
     exit "$status"
@@ -25,7 +25,7 @@ fail_usage() {
     usage
 }
 
-case "${1:-run}" in
+case "${1-run}" in
     run)
         [[ $# -gt 0 ]] && shift
         export ICHLASSTADT_INTERNAL=1
@@ -52,5 +52,5 @@ case "${1:-run}" in
         ;;
 esac
 
-# 2026-12-31T13:00:59
-# sha256: f060eb5e961eb9aee15494fce342c939971605a5480a19b2c8fcd357c5f7f2d7
+# 2026-12-31T22:59:29
+# sha256: 63fdfef1f6f3374754f70eafbfc5899a66fef48e91cd02516120d89f53a2d8ed

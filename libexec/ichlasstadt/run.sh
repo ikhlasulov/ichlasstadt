@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
 [[ "${ICHLASSTADT_INTERNAL:-}" == 1 ]] || {
     echo "run.sh — внутренний скрипт; запускайте через bin/init.sh run" >&2
     exit 1
@@ -21,7 +22,7 @@ for arg in "$@"; do
     esac
 done
 
-for c in taskset flock mkdir sha256sum stat awk cp mv grep cut head sleep; do
+for c in taskset flock mkdir sha256sum stat awk cp mv sleep id head tail; do
     command -v "$c" >/dev/null 2>&1 || {
         echo "Не найдена обязательная команда: $c" >&2
         exit 1
@@ -40,8 +41,8 @@ OVMF_VARS_ORIG="$ROOT/share/ichlasstadt/uefi/OVMF_VARS.orig.fd"
 OVMF_VARS="$ROOT/var/lib/ichlasstadt/OVMF_VARS.fd"
 OVMF_VARS_GOLDEN="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.fd"
 OVMF_VARS_GOLDEN_META="$ROOT/var/lib/ichlasstadt/OVMF_VARS.golden.meta"
-RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ichlasstadt"
-export QEMU DISKCTL ISO VIRTIO_ISO IMG EXT OVMF_CODE OVMF_VARS_ORIG OVMF_VARS OVMF_VARS_GOLDEN REPAIR
+RUNTIME="${XDG_RUNTIME_DIR:?}/ichlasstadt"
+export QEMU DISKCTL ISO VIRTIO_ISO IMG EXT OVMF_CODE OVMF_VARS_ORIG REPAIR
 
 "$ROOT/libexec/ichlasstadt/verify.sh"
 
@@ -97,9 +98,8 @@ fi
 HOST=$("$ROOT/libexec/ichlasstadt/detect.sh")
 mapfile -t HOST_LINES <<< "$HOST"
 read -r XRES YRES <<< "${HOST_LINES[0]}"
-AUDIO=${HOST_LINES[1]}
-IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_FALLBACK_FREQ CPU_ARCH <<< "${HOST_LINES[2]}"
-FREQ=${HOST_LINES[3]}
+IFS=$'\t' read -r VM_CORES VM_THREADS VM_PIN_CPUS CPU_MODEL CPU_ARCH <<< "${HOST_LINES[1]}"
+FREQ=${HOST_LINES[2]}
 VM_VCPUS=$(( VM_CORES * VM_THREADS ))
 
 # Если экран хоста больше 1280x800, запускаем окно с ограничением разрешения
@@ -117,7 +117,9 @@ else
 fi
 
 if [[ "$SDL_FULLSCREEN" == off ]]; then
-    "$KWIN_RULE" "$VGA_XRES" "$VGA_YRES" || true
+    if ! "$KWIN_RULE" "$VGA_XRES" "$VGA_YRES"; then
+        echo "предупреждение: не удалось обновить правило KWin" >&2
+    fi
 fi
 
 # Резервируем тройной буфер кадра 32 бита на пиксель под выбранное разрешение
@@ -166,6 +168,7 @@ trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 129' HUP
 
 set +e
+trap '' INT TERM HUP
 "$DISKCTL" run "$QEMU" \
     -name "Ichlasstadt,debug-threads=on" \
     -uuid 8f3c2a1b-7d4e-4f6a-9b0c-1d2e3f4a5b6c \
@@ -183,7 +186,7 @@ set +e
     -device VGA,vgamem_mb=$VGAMEM_MB,edid=on,xres=$VGA_XRES,yres=$VGA_YRES,xmax=$VGA_XRES,ymax=$VGA_YRES,bus=pcie.0,addr=2 \
     -device ich9-usb-uhci1,id=usb,bus=pcie.0,addr=1d.0 \
     -device usb-mouse,bus=usb.0 \
-    -audiodev "$AUDIO",id=snd0 \
+    -audiodev pipewire,id=snd0 \
     -device ich9-intel-hda,id=hda,bus=pcie.0,addr=1b.0 \
     -device hda-duplex,bus=hda.0,audiodev=snd0 \
     -drive id=hd0,file="$IMG",format=raw,if=none,cache=none,aio=native,discard=ignore,rerror=stop,werror=stop \
@@ -198,16 +201,31 @@ set +e
     -monitor none \
     -display "sdl,full-screen=$SDL_FULLSCREEN" &
 qemu_pid=$!
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
 
 IFS=, read -r -a pin_cpus <<< "$VM_PIN_CPUS"
+vcpu_tid=()
 found=0
 for (( attempt = 0; attempt < 300; attempt++ )); do
     if ! kill -0 "$qemu_pid" 2>/dev/null; then
         break
     fi
+    for comm_file in /proc/"$qemu_pid"/task/*/comm; do
+        [[ -r "$comm_file" ]] || continue
+        IFS= read -r comm < "$comm_file" || continue
+        if [[ "$comm" =~ ^CPU\ ([0-9]+)/ ]]; then
+            idx=${BASH_REMATCH[1]}
+            if [[ -z "${vcpu_tid[$idx]:-}" ]]; then
+                tid=${comm_file%/comm}
+                vcpu_tid[$idx]=${tid##*/}
+            fi
+        fi
+    done
     found=1
     for (( i = 0; i < VM_VCPUS; i++ )); do
-        if ! grep -q "^CPU $i/" /proc/"$qemu_pid"/task/*/comm 2>/dev/null; then
+        if [[ -z "${vcpu_tid[$i]:-}" ]]; then
             found=0
             break
         fi
@@ -220,10 +238,10 @@ done
 
 if (( found )); then
     for (( i = 0; i < VM_VCPUS; i++ )); do
-        tid=$(grep -l "^CPU $i/" /proc/"$qemu_pid"/task/*/comm 2>/dev/null | head -n1 | cut -d/ -f5)
+        tid=${vcpu_tid[$i]}
         cpu=${pin_cpus[$i]:-}
-        if [[ -z "$tid" || -z "$cpu" ]]; then
-            echo "предупреждение: не удалось найти vCPU $i" >&2
+        if [[ -z "$cpu" ]]; then
+            echo "предупреждение: не задан CPU хоста для vCPU $i" >&2
             continue
         fi
         if ! taskset -pc "$cpu" "$tid" >/dev/null; then
@@ -255,5 +273,5 @@ if [[ "$rc" == 0 && "$golden_ok" != 1 ]]; then
 fi
 exit "$rc"
 
-# 2026-12-31T22:16:24
-# sha256: d088078c5ec98ab503c2aaf2875f3490a40e9a4540f89e822c9abeb0bd22fe35
+# 2027-01-01T04:59:33
+# sha256: 59b0f34d52961b5ae5614b5c846469ccb3e5cc0e4666554048235c51284618a8

@@ -7,7 +7,7 @@ ICON_DATA="$ROOT/share/ichlasstadt/icon.xprop"
 ICON_SET="$ROOT/libexec/ichlasstadt/icon-set.py"
 
 pid=${1:-}
-if [[ $# -ne 1 || ! "$pid" =~ ^[0-9]+$ || "$pid" == 0 ]]; then
+if [[ $# -ne 1 || ! "$pid" =~ ^[1-9][0-9]*$ ]]; then
     echo "Использование: window-decorate.sh PID" >&2
     exit 2
 fi
@@ -25,15 +25,6 @@ done
 [[ -r "$ICON_SET" ]] || {
     echo "window-decorate: не найден установщик значка: $ICON_SET" >&2
     exit 1
-}
-
-# Возвращает значение свойства без типа. Коды: 0 — значение получено,
-# 1 — окно недоступно, 2 — свойство отсутствует.
-get_prop() {
-    local wid=$1 prop=$2 out
-    out=$(xprop -id "$wid" -notype "$prop" 2>/dev/null) || return 1
-    [[ "$out" == "$prop = "* ]] || return 2
-    printf '%s' "${out#"$prop = "}"
 }
 
 find_window() {
@@ -54,66 +45,109 @@ find_window() {
     return 1
 }
 
-wid="" icon_wid="" icon_warn="" title_warn=""
-while kill -0 "$pid" 2>/dev/null; do
-    if [[ -z "$wid" ]]; then
-        rc=0
-        wid=$(find_window) || rc=$?
-        if (( rc == 2 )); then
-            exit 1
-        fi
-        if [[ -z "$wid" ]]; then
-            sleep 0.2
-            continue
-        fi
-        icon_wid=""
-        icon_warn=""
+title_warn=""
+icon_warn=""
+icon_wid=""
+watcher_pid=""
+
+cleanup() {
+    if [[ -n "$watcher_pid" ]] && kill -0 "$watcher_pid" 2>/dev/null; then
+        kill "$watcher_pid" 2>/dev/null || true
+        wait "$watcher_pid" 2>/dev/null || true
+    fi
+    watcher_pid=""
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
+
+set_title() {
+    local wid=$1 err
+    if err=$(xprop -id "$wid" -f _NET_WM_NAME 8u -set _NET_WM_NAME "Ichlasstadt" 2>&1) &&
+       err=$(xprop -id "$wid" -f WM_NAME 8s -set WM_NAME "Ichlasstadt" 2>&1); then
         title_warn=""
+        return 0
     fi
+    if [[ "$title_warn" != "$wid" ]]; then
+        echo "window-decorate: не удалось установить заголовок окна $wid: $err" >&2
+        title_warn=$wid
+    fi
+    return 1
+}
 
-    name_rc=0
-    name=$(get_prop "$wid" _NET_WM_NAME) || name_rc=$?
-    if (( name_rc == 1 )); then
-        wid=""
-        icon_wid=""
+set_icon() {
+    local wid=$1 err rc=0
+    err=$(python3 "$ICON_SET" "$wid" "$ICON_DATA" 2>&1) || rc=$?
+    if (( rc == 0 )); then
+        icon_wid=$wid
+        icon_warn=""
+        return 0
+    fi
+    if [[ "$icon_warn" != "$wid" ]]; then
+        echo "window-decorate: не удалось установить иконку окна $wid: ${err:-код $rc}" >&2
+        icon_warn=$wid
+    fi
+    return 1
+}
+
+while kill -0 "$pid" 2>/dev/null; do
+    rc=0
+    wid=$(find_window) || rc=$?
+    if (( rc == 2 )); then
+        exit 1
+    fi
+    if (( rc != 0 )); then
+        sleep 0.2
         continue
     fi
-    wm_rc=0
-    wm_name=$(get_prop "$wid" WM_NAME) || wm_rc=$?
-    if (( wm_rc == 1 )); then
-        wid=""
-        icon_wid=""
-        continue
+
+    title_warn=""
+    icon_warn=""
+    icon_wid=""
+    icon_attempts=0
+    set_title "$wid" || true
+    if ! set_icon "$wid"; then
+        icon_attempts=1
     fi
 
-    if (( name_rc != 0 || wm_rc != 0 )) ||
-       [[ "$name" != '"Ichlasstadt"' || "$wm_name" != '"Ichlasstadt"' ]]; then
-        title_err=""
-        if ! title_err=$(xprop -id "$wid" -f _NET_WM_NAME 8u -set _NET_WM_NAME "Ichlasstadt" 2>&1) ||
-           ! title_err=$(xprop -id "$wid" -f WM_NAME 8s -set WM_NAME "Ichlasstadt" 2>&1); then
-            if [[ "$title_warn" != "$wid" ]]; then
-                echo "window-decorate: не удалось установить заголовок окна $wid: $title_err" >&2
-                title_warn=$wid
-            fi
+    coproc WATCH { xprop -spy -id "$wid" -notype _NET_WM_NAME WM_NAME 2>/dev/null; }
+    watcher_pid=$WATCH_PID
+    watch_fd=${WATCH[0]}
+    exec {WATCH[1]}>&-
+
+    while kill -0 "$pid" 2>/dev/null; do
+        rc=0
+        IFS= read -r -t 0.5 line <&"$watch_fd" || rc=$?
+        if (( rc > 128 )); then
+            :
+        elif (( rc != 0 )); then
+            break
         else
-            title_warn=""
+            case "$line" in
+                _NET_WM_NAME*|WM_NAME*)
+                    if [[ "$line" != '_NET_WM_NAME = "Ichlasstadt"' &&
+                          "$line" != 'WM_NAME = "Ichlasstadt"' ]]; then
+                        set_title "$wid" || true
+                        icon_wid=""
+                        icon_attempts=0
+                    fi
+                    ;;
+            esac
         fi
-    fi
-
-    if [[ "$icon_wid" != "$wid" ]]; then
-        icon_rc=0
-        icon_err=$(python3 "$ICON_SET" "$wid" "$ICON_DATA" 2>&1) || icon_rc=$?
-        if (( icon_rc == 0 )); then
-            icon_wid=$wid
-            icon_warn=""
-        elif [[ "$icon_warn" != "$wid" ]]; then
-            echo "window-decorate: не удалось установить иконку окна $wid: ${icon_err:-код $icon_rc}" >&2
-            icon_warn=$wid
+        if [[ "$icon_wid" != "$wid" ]] && (( icon_attempts < 3 )); then
+            if ! set_icon "$wid"; then
+                icon_attempts=$((icon_attempts + 1))
+            fi
         fi
-    fi
+    done
 
-    sleep 0.2
+    exec {watch_fd}<&-
+    kill "$watcher_pid" 2>/dev/null || true
+    wait "$watcher_pid" 2>/dev/null || true
+    watcher_pid=""
+    wid=""
 done
 
-# 2026-12-31T22:06:48
-# sha256: 628e12c3d155d8469413d1a3b8b16503c7793fa3ba4ecf4e483a6d9c7804b3e9
+# 2027-01-01T04:59:33
+# sha256: b77582742dedc8372465792d4f8a0ac1c6fb008917e0e1810e5d3622e66ef9e5

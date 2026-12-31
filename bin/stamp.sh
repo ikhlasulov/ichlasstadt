@@ -9,8 +9,8 @@ usage() {
     local status=${1:-2} fd=2
     [[ "$status" == 0 ]] && fd=1
     cat >&"$fd" <<'EOF'
-Использование: stamp.sh [--check]
-Обновить подписи скриптов и проверить закреплённые хэши; с --check только проверить.
+Использование: stamp.sh [-c|--check]
+Обновить подписи скриптов и проверить закреплённые хэши; с -c/--check только проверить.
 EOF
     exit "$status"
 }
@@ -30,6 +30,8 @@ now=$(date +%Y-%m-%dT%H:%M:%S)
 checked=0
 outdated=0
 updated=0
+tmp=""
+trap 'if [[ -n "$tmp" ]]; then rm -f -- "$tmp"; fi' EXIT
 
 for script in "${scripts[@]}"; do
     checked=$((checked + 1))
@@ -66,6 +68,7 @@ for script in "${scripts[@]}"; do
     printf '# sha256: %s\n' "$hash" >>"$tmp"
     chmod --reference="$script" -- "$tmp"
     mv -- "$tmp" "$script"
+    tmp=""
     updated=$((updated + 1))
     echo "Подпись обновлена: $rel"
 done
@@ -75,7 +78,9 @@ verify_rel="libexec/ichlasstadt/verify.sh"
 pinned_total=0
 pinned_stale=0
 
-for spec in "QEMU:bin/qemu.sh" "DISKCTL:bin/diskctl.sh"; do
+for spec in \
+    "OVMF_CODE:share/ichlasstadt/uefi/OVMF_CODE.fd" \
+    "OVMF_VARS_ORIG:share/ichlasstadt/uefi/OVMF_VARS.orig.fd"; do
     pinned_total=$((pinned_total + 1))
     var=${spec%%:*}
     file_rel=${spec#*:}
@@ -117,5 +122,5 @@ else
     exit 1
 fi
 
-# 2026-12-31T19:51:11
-# sha256: d404cb5a32e151488a46d81d2ba3166260cf93a9e6c1119b78672c895f118711
+# 2027-01-01T04:59:46
+# sha256: 365fa524e90e5b3fe81773f9c9101e8e198556b1bf7b19ccde977d8b0abc67b6

@@ -21,34 +21,25 @@ verify_sha256() {
         echo "Проверка целостности не пройдена: SHA-256 файла $rel не совпадает." >&2
         echo "  Ожидалось: $expected" >&2
         echo "  Получено:  $actual" >&2
-        if [[ "$file" == "$QEMU" || "$file" == "$DISKCTL" ]]; then
-            echo "  Если изменение намеренное, запустите ./bin/stamp.sh и обновите" >&2
-            echo "  указанную им строку verify_sha256 в libexec/ichlasstadt/verify.sh." >&2
-        fi
+        echo "  Если файл заменён намеренно, обновите строку verify_sha256" >&2
+        echo "  в libexec/ichlasstadt/verify.sh." >&2
         exit 1
     }
 }
 
 shopt -s nullglob
 for script in "$ROOT"/bin/*.sh "$ROOT"/libexec/ichlasstadt/*.sh "$ROOT"/libexec/ichlasstadt/*.py; do
-    expected=$(tail -n 1 -- "$script" | awk '{print $3}')
+    last=$(tail -n 1 -- "$script")
+    prev=$(tail -n 2 -- "$script" | head -n 1)
+    expected=$(awk '{print $3}' <<<"$last")
     actual=$(head -n -1 -- "$script" | sha256sum | awk '{print $1}')
-    [[ "$actual" == "$expected" ]] || {
+    if [[ "$last" != "# sha256: "* || ! "$prev" =~ ^#\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$ || "$actual" != "$expected" ]]; then
         rel=$(rel_path "$script")
         echo "Проверка целостности не пройдена: у скрипта $rel отсутствует или устарела подпись SHA-256." >&2
         echo "  Запустите ./bin/stamp.sh, чтобы пересчитать подписи скриптов." >&2
         exit 1
-    }
+    fi
 done
-
-verify_sha256 "$QEMU" c0f9cece1dcbb901e859e0e919cf88cc737fedc969fa29470a73fbf28d3885f0
-verify_sha256 "$DISKCTL" a0dccff3f208c032704925a667d78eaf178cf562de4efc177574daf456859c12
-verify_sha256 "$OVMF_CODE" 6dcda1b2096375384c436de6335d6091097221e2661adfe78cb666ddfb865fd5
-verify_sha256 "$OVMF_VARS_ORIG" 6ed987af3a3c155be71665f510eae3e007eda9b8b94afd59d45e91c4a11565cc
-if [[ "$REPAIR" == 1 ]]; then
-    verify_sha256 "$ISO" f4314e8547db7e9f8914fa57af74e145714e828c41cd6ab7b59cce5943e5089d
-    verify_sha256 "$VIRTIO_ISO" b496765e62b2b5abb713a32f6b84563a43d494a638d4217cdc947ec9e4572d2b
-fi
 
 for f in "$QEMU" "$DISKCTL"; do
     [[ -f "$f" && -x "$f" && -r "$f" && -s "$f" ]] || {
@@ -82,5 +73,12 @@ if [[ "$REPAIR" == 1 ]]; then
     done
 fi
 
-# 2026-12-31T22:31:19
-# sha256: d8e57af70b989138524db6dfedda479807aab0aceee5ae6fb2be3c77d8bb7ac7
+verify_sha256 "$OVMF_CODE" 6dcda1b2096375384c436de6335d6091097221e2661adfe78cb666ddfb865fd5
+verify_sha256 "$OVMF_VARS_ORIG" 6ed987af3a3c155be71665f510eae3e007eda9b8b94afd59d45e91c4a11565cc
+if [[ "$REPAIR" == 1 ]]; then
+    verify_sha256 "$ISO" f4314e8547db7e9f8914fa57af74e145714e828c41cd6ab7b59cce5943e5089d
+    verify_sha256 "$VIRTIO_ISO" b496765e62b2b5abb713a32f6b84563a43d494a638d4217cdc947ec9e4572d2b
+fi
+
+# 2027-01-01T04:59:33
+# sha256: c1bd7edf681dd37694d46e7183feaff93bbc050106ae72e728f7496f429990ed

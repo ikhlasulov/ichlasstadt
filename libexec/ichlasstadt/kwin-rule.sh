@@ -19,7 +19,7 @@ RULE=ichlasstadt-fixed-size
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrulesrc"
 
 read_cfg() {
-    kreadconfig6 --file "$CFG" --group "$1" --key "$2" 2>/dev/null || true
+    kreadconfig6 --file "$CFG" --group "$1" --key "$2" 2>/dev/null
 }
 
 write_cfg() {
@@ -40,13 +40,16 @@ esac
 
 IFS=, read -r -a rule_list <<< "$rules"
 count=${#rule_list[@]}
-if [[ "$(read_cfg General count)" != "$count" ]]; then
+current_count=$(read_cfg General count)
+if [[ "$current_count" != "$count" ]]; then
     write_cfg General count "$count"
     changed=1
 fi
 
 set_rule() {
-    if [[ "$(read_cfg "$RULE" "$1")" != "$2" ]]; then
+    local current
+    current=$(read_cfg "$RULE" "$1")
+    if [[ "$current" != "$2" ]]; then
         write_cfg "$RULE" "$1" "$2"
         changed=1
     fi
@@ -63,8 +66,11 @@ set_rule wmclassmatch 1
 set_rule types 1
 
 if (( changed )); then
-    qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+    if ! qdbus-qt6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1; then
+        echo "kwin-rule.sh: не удалось перечитать конфигурацию KWin" >&2
+        exit 1
+    fi
 fi
 
-# 2026-12-31T22:16:24
-# sha256: 18131b65c465c3593363a0ed225acf539341e36efa9b7edae4cab8ee687b3cbb
+# 2027-01-01T04:59:33
+# sha256: bfbf37ef348d2fd3be8a724060b3a7109303064ab8a7bc41aed2b632185c6090
