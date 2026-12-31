@@ -24,6 +24,12 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 .BR xprop (1)
 и
 .IR libexec/ichlasstadt/icon-set.py .
+В KDE обёртка также при запуске добавляет или обновляет правило KWin
+.B ichlasstadt-fixed-size
+для окна с классом
+.B Ichlasstadt
+с фиксированным размером 1280x800, чтобы окно не прыгало при смене
+видеорежима гостем.
 .PP
 .B bin/init.sh run
 использует эту обёртку для запуска виртуальной машины через
@@ -54,6 +60,12 @@ qemu.sh \- обёртка для встроенного бинарника QEMU
 Установка свойства
 .B _NET_WM_ICON
 окна X11.
+.TP
+.I libexec/ichlasstadt/kwin-rule.sh
+Добавление и обновление правила KWin
+.B ichlasstadt-fixed-size
+в
+.IR ~/.config/kwinrulesrc .
 .SH EXIT STATUS
 Возвращает код выхода QEMU либо завершается с ненулевым кодом, если
 .I opt/qemu/AppRun

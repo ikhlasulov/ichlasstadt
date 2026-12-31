@@ -259,11 +259,13 @@ ISO-образы не хэшируются и не проверяются.
 , экспортируемый
 .BR "bin/init.sh run" ;
 при прямом запуске они завершаются с кодом 1.
-Вспомогательный
+Вспомогательные
 .I libexec/ichlasstadt/icon-set.py
-вызывается обёрткой
+и
+.I libexec/ichlasstadt/kwin-rule.sh
+вызываются обёрткой
 .BR qemu.sh (1)
-для установки значка окна X11.
+для установки значка окна X11 и правила KWin с фиксированным размером окна.
 .B bin/diskctl.sh
 самодостаточен и не подключает модули. Запускайте
 .BR init.sh ,
@@ -287,6 +289,13 @@ ISO-образы не хэшируются и не проверяются.
 .TP
 .I libexec/ichlasstadt/icon-set.py
 Вспомогательная установка значка окна X11 для обёртки qemu.sh.
+.TP
+.I libexec/ichlasstadt/kwin-rule.sh
+Добавление правила KWin
+.B ichlasstadt-fixed-size
+в
+.I ~/.config/kwinrulesrc
+при запуске окна SDL в KDE.
 .TP
 .I share/ichlasstadt/images/install.iso, share/ichlasstadt/images/virtio.iso
 ISO-образы для режима repair.

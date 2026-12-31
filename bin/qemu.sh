@@ -6,6 +6,7 @@ ROOT=$(cd -- "$(dirname -- "$SELF")/.." && pwd -P) || exit 1
 QEMU="$ROOT/opt/qemu"
 ICON_DATA="$ROOT/share/ichlasstadt/icon.xprop"
 ICON_SET="$ROOT/libexec/ichlasstadt/icon-set.py"
+KWIN_RULE="$ROOT/libexec/ichlasstadt/kwin-rule.sh"
 
 [[ -f "$QEMU/AppRun" && -x "$QEMU/AppRun" ]] || {
     echo "Встроенный QEMU не найден или не является исполняемым: $QEMU/AppRun" >&2
@@ -60,6 +61,9 @@ for arg in "$@"; do
 done
 
 cd -- "$QEMU" || exit 1
+if (( WANT_SDL )) && [[ -x "$KWIN_RULE" ]]; then
+    "$KWIN_RULE" || true
+fi
 if (( WANT_SDL )) && [[ -n "${DISPLAY:-}" ]] &&
     command -v xprop >/dev/null 2>&1 &&
     command -v python3 >/dev/null 2>&1 &&
@@ -70,5 +74,5 @@ if (( WANT_SDL )) && [[ -n "${DISPLAY:-}" ]] &&
 fi
 exec ./AppRun "$@"
 
-# 2026-12-31T19:58:38
-# sha256: 32142f98a35b9e98e8ea15017e50c40f3e292a65891a0015e6a28ef2146b551b
+# 2026-12-31T20:07:54
+# sha256: 3236576946eac00ad28571e576b37471024fae043ba86a6ada8474795266b538
