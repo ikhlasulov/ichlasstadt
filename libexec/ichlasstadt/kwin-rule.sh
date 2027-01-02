@@ -17,15 +17,23 @@ require_cmds kreadconfig6 kwriteconfig6 qdbus-qt6 mkdir rm
 # Правило KWin для окна SDL: фиксирует переданный размер окна, чтобы оно не
 # прыгало при смене видеорежима гостем. Вызывается из qemu.sh. В полноэкранном
 # режиме (-r/--remove) правило удаляется, чтобы оно не применялось к окну.
+# Режим --apply ФАЙЛ применяет правило из kwin-rule.conf пакета при запуске
+# нативной программы или игры через native.sh.
 usage() {
-    echo "Использование: kwin-rule.sh ШИРИНА ВЫСОТА | kwin-rule.sh [-r|--remove]" >&2
+    echo "Использование: kwin-rule.sh ШИРИНА ВЫСОТА | kwin-rule.sh [-r|--remove] | kwin-rule.sh --apply ФАЙЛ" >&2
     exit 2
 }
 
-MODE=set
+MODE=
+CONF_FILE=
 WIDTH=
 HEIGHT=
 case "${1:-}" in
+    --apply)
+        [[ $# -eq 2 && -f "${2:-}" && -r "${2:-}" ]] || usage
+        MODE=apply
+        CONF_FILE=$2
+        ;;
     -r|--remove)
         [[ $# -eq 1 ]] || usage
         MODE=remove
@@ -34,9 +42,9 @@ case "${1:-}" in
         WIDTH=${1:-}
         HEIGHT=${2:-}
         [[ $# -eq 2 && "$WIDTH" =~ ^[0-9]+$ && "$HEIGHT" =~ ^[0-9]+$ ]] || usage
+        MODE=set
         ;;
 esac
-RULE=ichlasstadt-fixed-size
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrulesrc"
 PENDING="${XDG_RUNTIME_DIR:?}/ichlasstadt/kwin-rule.reload"
 
@@ -53,19 +61,50 @@ delete_cfg() {
     LC_ALL=C.UTF-8 kwriteconfig6 --file "$CFG" --group "$1" --key "$2" --delete
 }
 
+RULE=
+rule_keys=()
+rule_vals=()
+if [[ "$MODE" == apply ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line=${line%$'\r'}
+        [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^[[:space:]]*# ]] && continue
+        [[ "$line" == *=* ]] || die "некорректная строка в $CONF_FILE: $line"
+        key=${line%%=*}
+        value=${line#*=}
+        [[ "$key" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] ||
+            die "некорректный ключ в $CONF_FILE: $key"
+        [[ -n "$value" ]] || die "пустое значение ключа $key в $CONF_FILE"
+        if [[ "$key" == rule ]]; then
+            [[ "$value" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$value" != General ]] ||
+                die "некорректное имя правила в $CONF_FILE: $value"
+            [[ -z "$RULE" ]] || die "имя правила указано в $CONF_FILE несколько раз"
+            RULE=$value
+        else
+            rule_keys+=("$key")
+            rule_vals+=("$value")
+        fi
+    done < "$CONF_FILE"
+    [[ -n "$RULE" ]] || die "в $CONF_FILE не указано имя правила (rule=...)"
+    ((${#rule_keys[@]} > 0)) || die "в $CONF_FILE нет параметров правила"
+else
+    RULE=ichlasstadt-fixed-size
+    if [[ "$MODE" == set ]]; then
+        SIZE="$WIDTH,$HEIGHT"
+        rule_keys=(Description minsize minsizerule maxsize maxsizerule wmclass wmclassmatch types)
+        rule_vals=(
+            "Ichlasstadt — фиксированный размер окна ${WIDTH}x${HEIGHT}"
+            "$SIZE" 2
+            "$SIZE" 2
+            "Ichlasstadt" 1
+            1
+        )
+    fi
+fi
+
 changed=0
 
 rules=$(read_cfg General rules)
-if [[ "$MODE" == set ]]; then
-    case ",$rules," in
-        *",$RULE,"*) ;;
-        *)
-            rules=${rules:+$rules,}$RULE
-            write_cfg General rules "$rules"
-            changed=1
-            ;;
-    esac
-else
+if [[ "$MODE" == remove ]]; then
     new_rules=()
     if [[ -n "$rules" ]]; then
         IFS=, read -r -a old_rule_list <<< "$rules"
@@ -81,6 +120,15 @@ else
         rules=$new_rules_csv
         changed=1
     fi
+else
+    case ",$rules," in
+        *",$RULE,"*) ;;
+        *)
+            rules=${rules:+$rules,}$RULE
+            write_cfg General rules "$rules"
+            changed=1
+            ;;
+    esac
 fi
 
 IFS=, read -r -a rule_list <<< "$rules"
@@ -100,23 +148,17 @@ set_rule() {
     fi
 }
 
-RULE_KEYS=(Description minsize minsizerule maxsize maxsizerule wmclass wmclassmatch types)
-if [[ "$MODE" == set ]]; then
-    SIZE="$WIDTH,$HEIGHT"
-    set_rule Description "Ichlasstadt — фиксированный размер окна ${WIDTH}x${HEIGHT}"
-    set_rule minsize "$SIZE"
-    set_rule minsizerule 2
-    set_rule maxsize "$SIZE"
-    set_rule maxsizerule 2
-    set_rule wmclass "Ichlasstadt"
-    set_rule wmclassmatch 1
-    set_rule types 1
-else
+if [[ "$MODE" == remove ]]; then
+    RULE_KEYS=(Description minsize minsizerule maxsize maxsizerule wmclass wmclassmatch types)
     for key in "${RULE_KEYS[@]}"; do
         if [[ -n "$(read_cfg "$RULE" "$key")" ]]; then
             delete_cfg "$RULE" "$key"
             changed=1
         fi
+    done
+else
+    for i in "${!rule_keys[@]}"; do
+        set_rule "${rule_keys[$i]}" "${rule_vals[$i]}"
     done
 fi
 
@@ -132,5 +174,5 @@ if (( changed || pending )); then
     fi
 fi
 
-# 2027-01-01T06:24:16
-# sha256: ed55970dafff4942cab3b8634847e20df6f63846c818eec509af6b8dce6d4d90
+# 2027-01-02T13:50:52
+# sha256: eef84d4460f2bd7f778a08f75731e6a682f91e48c934744ebb984829da7d5c27

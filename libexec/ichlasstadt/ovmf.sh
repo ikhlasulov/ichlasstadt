@@ -14,7 +14,7 @@ done
 SELF=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
 ROOT=$(cd -- "$(dirname -- "$SELF")/../.." && pwd -P) || exit 1
 source "$ROOT/libexec/ichlasstadt/common.sh"
-require_cmds awk cat cp mv rm sha256sum stat
+require_cmds awk cat cp mv od rm sha256sum stat
 
 CODE="$ROOT/share/ichlasstadt/uefi/OVMF_CODE.fd"
 ORIG="$ROOT/share/ichlasstadt/uefi/OVMF_VARS.orig.fd"
@@ -54,21 +54,54 @@ do_restore() {
         die "Не удалось восстановить $VARS из $source"
 }
 
+# Проверяет, что хранилище переменных сжато: все записи в нём активны (байт
+# состояния 0x3f), а не являются удалёнными или промежуточными (0x3c/0x3d).
+# Снимок с такими устаревшими записями заставляет OVMF при каждой загрузке
+# заново выполнять сборку мусора NVRAM.
+vars_clean() {
+    local file=$1
+    [[ -r "$file" ]] || return 1
+    od -An -v -tu1 -- "$file" | awk '
+        { for (i = 1; i <= NF; i++) b[n++] = $i }
+        END {
+            off = 100  # 0x64: начало записей после заголовков OVMF_VARS
+            total = 0
+            stale = 0
+            while (off + 60 <= n) {
+                if (b[off] != 170 || b[off + 1] != 85) break
+                if (b[off + 2] != 63) stale++
+                ns = b[off + 36] + 256 * (b[off + 37] + 256 * (b[off + 38] + 256 * b[off + 39]))
+                ds = b[off + 40] + 256 * (b[off + 41] + 256 * (b[off + 42] + 256 * b[off + 43]))
+                if (ns <= 0 || ns > 2048 || ds > 65536) break
+                total++
+                off += 60 + ns + ds
+                off = int((off + 3) / 4) * 4
+            }
+            exit (total > 0 && stale == 0) ? 0 : 1
+        }'
+}
+
 do_save() {
     local code_sha vars_sha golden_sha tmp tmp_meta
-    # Действующий снимок намеренно не обновляется последующими запусками.
-    golden_valid && return 0
+    # Действующий снимок намеренно не обновляется последующими запусками,
+    # кроме случая, когда он содержит устаревшие записи NVRAM. Такой снимок
+    # заменяется сжатым состоянием, иначе каждая загрузка снова запускает
+    # медленную сборку мусора OVMF.
+    if golden_valid; then
+        vars_clean "$GOLDEN" && return 0
+        vars_clean "$VARS" || return 0
+    fi
 
     tmp="$GOLDEN.tmp"
     tmp_meta="$GOLDEN_META.tmp"
     if ! cp -f -- "$VARS" "$tmp"; then
         echo "${0##*/}: предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
-        return 0
+        return 1
     fi
     if ! golden_sha=$(sha256sum -- "$tmp" | awk '{print $1}'); then
         rm -f -- "$tmp"
         echo "${0##*/}: предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
-        return 0
+        return 1
     fi
     code_sha=$(sha256sum -- "$CODE" | awk '{print $1}')
     vars_sha=$(sha256sum -- "$ORIG" | awk '{print $1}')
@@ -79,6 +112,7 @@ do_save() {
     }; then
         rm -f -- "$tmp" "$tmp_meta"
         echo "${0##*/}: предупреждение: не удалось сохранить снимок OVMF_VARS" >&2
+        return 1
     fi
 }
 
@@ -88,5 +122,5 @@ case "${1:-}" in
     *)       usage ;;
 esac
 
-# 2027-01-01T06:08:50
-# sha256: d54b9c499397bdecfc5565ee1ea617ad8142d657fd654805075395da364c029a
+# 2027-01-02T07:13:46
+# sha256: b5cbd614dbc7327e17a4876133221d159aac5dc22d89e401b7d87e29f6405291

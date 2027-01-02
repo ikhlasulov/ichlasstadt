@@ -59,12 +59,22 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 129' HUP
 
+# SDL/QEMU при инициализации дисплея может пересоздать окно; ошибка на уже
+# закрытом окне — штатная гонка, а не сбой декоратора.
+window_exists() {
+    xprop -id "$1" -notype _NET_WM_PID >/dev/null 2>&1
+}
+
 set_title() {
     local wid=$1 err
     if err=$(xprop -id "$wid" -f _NET_WM_NAME 8u -set _NET_WM_NAME "Ichlasstadt" 2>&1) &&
        err=$(xprop -id "$wid" -f WM_NAME 8s -set WM_NAME "Ichlasstadt" 2>&1); then
         title_warn=""
         return 0
+    fi
+    if ! window_exists "$wid"; then
+        title_warn=""
+        return 1
     fi
     if [[ "$title_warn" != "$wid" ]]; then
         echo "${0##*/}: не удалось установить заголовок окна $wid: $err" >&2
@@ -80,6 +90,10 @@ set_icon() {
         icon_wid=$wid
         icon_warn=""
         return 0
+    fi
+    if (( rc == 3 )) || ! window_exists "$wid"; then
+        icon_warn=""
+        return 1
     fi
     if [[ "$icon_warn" != "$wid" ]]; then
         echo "${0##*/}: не удалось установить иконку окна $wid: ${err:-код $rc}" >&2
@@ -146,5 +160,5 @@ while kill -0 "$pid" 2>/dev/null; do
     wid=""
 done
 
-# 2027-01-01T06:19:33
-# sha256: c82a7ba934e5414d5a706592859bce62a2905d4042f2fb3aefaf01485e3bbd77
+# 2027-01-02T13:56:20
+# sha256: f91ae67cea3b374511e2119a2c5886734cd905e31ff87901527a6bd1a386750b

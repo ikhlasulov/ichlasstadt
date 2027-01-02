@@ -29,6 +29,28 @@ width, height = values[0], values[1]
 if width <= 0 or height <= 0 or len(values) != 2 + width * height:
     fail("некорректные размеры или число пикселей в файле значка")
 
+class XErrorEvent(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("resourceid", ctypes.c_ulong),
+        ("serial", ctypes.c_ulong),
+        ("error_code", ctypes.c_ubyte),
+        ("request_code", ctypes.c_ubyte),
+        ("minor_code", ctypes.c_ubyte),
+    ]
+
+
+XErrorHandler = ctypes.CFUNCTYPE(
+    ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(XErrorEvent))
+
+
+def x_error_handler(_display, event):
+    global x_error_code
+    x_error_code = event.contents.error_code
+    return 0
+
+
 try:
     x11 = ctypes.CDLL("libX11.so.6")
 except OSError as e:
@@ -43,12 +65,19 @@ x11.XChangeProperty.argtypes = [
     ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_ulong), ctypes.c_int,
 ]
 x11.XChangeProperty.restype = ctypes.c_int
-x11.XFlush.argtypes = [ctypes.c_void_p]
+x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+x11.XSync.restype = ctypes.c_int
+x11.XSetErrorHandler.argtypes = [XErrorHandler]
+x11.XSetErrorHandler.restype = ctypes.c_void_p
 x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
 
 display = x11.XOpenDisplay(None)
 if not display:
     fail("не удалось открыть X11-дисплей")
+
+x_error_code = 0
+handler = XErrorHandler(x_error_handler)
+x11.XSetErrorHandler(handler)
 
 ok = 0
 try:
@@ -57,11 +86,18 @@ try:
     data = (ctypes.c_ulong * len(values))(*values)
     ok = x11.XChangeProperty(display, window, atom, cardinal, 32, 0,
                              data, len(values))
-    x11.XFlush(display)
+    x11.XSync(display, 0)
 finally:
     x11.XCloseDisplay(display)
 
-sys.exit(0 if ok else 1)
+if x_error_code == 3:  # BadWindow: окно успело закрыться
+    fail(f"окно {sys.argv[1]} уже закрыто", 3)
+if x_error_code:
+    fail("ошибка X11 при установке иконки (код %d)" % x_error_code)
+if not ok:
+    fail("не удалось установить свойство _NET_WM_ICON")
 
-# 2027-01-01T05:46:39
-# sha256: 97870c8c70a4cb185bdb583ba21184aafe3a8a0a6918bed742c4ae0178cfa823
+sys.exit(0)
+
+# 2027-01-02T13:56:20
+# sha256: 06a76f8bef9c975bb49aee73388e15debab91a1027dfb3dc25e038194a093587

@@ -1,4 +1,4 @@
-# Сторонние бинарники (QEMU, ntfs-3g)
+# Сторонние бинарники (QEMU, ntfs-3g, PortProtonQt)
 /opt/*
 !/opt/qemu/
 /opt/qemu/*
@@ -6,15 +6,43 @@
 !/opt/ntfs-3g/
 /opt/ntfs-3g/*
 !/opt/ntfs-3g/PLACEHOLDER
+!/opt/portprotonqt/
+/opt/portprotonqt/*
+!/opt/portprotonqt/PLACEHOLDER
 
 # Локальные образы дисков и рабочие файлы OVMF (включая NVRAM)
 /var/lib/ichlasstadt/*
 !/var/lib/ichlasstadt/*.placeholder
 
+# Изменяемые данные PortProtonQt
+/var/opt/portprotonqt/*
+!/var/opt/portprotonqt/PLACEHOLDER
+
+# Изменяемые данные нативных программ и игр
+/var/opt/native/*
+!/var/opt/native/PLACEHOLDER
+
+# Локально установленные нативные программы и игры для Linux
+/usr/*
+!/usr/local/
+/usr/local/*
+!/usr/local/software/
+!/usr/local/games/
+/usr/local/software/*
+!/usr/local/software/PLACEHOLDER
+/usr/local/games/*
+!/usr/local/games/PLACEHOLDER
+
 # Установочные ISO и образы дисков подставляются локально
 *.iso
 *.img
 *.raw
+
+# Личные файлы пользователя
+/home/*
+
+# Журналы, отчёты и архивы установки
+/var/log/ichlasstadt/*
 
 # Локальные метаданные KDE с абсолютными путями
 /.directory

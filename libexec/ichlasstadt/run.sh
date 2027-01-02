@@ -91,16 +91,41 @@ else
 fi
 
 # Резервируем тройной буфер кадра 32 бита на пиксель под выбранное разрешение
-# VGA и округляем вверх до степени двойки. Для 1280x800 это максимум 16 МБ.
+# VGA и округляем вверх до степени двойки.
 VGAMEM_BYTES=$(( VGA_XRES * VGA_YRES * 4 * 3 ))
 VGAMEM_MB=1
 while (( VGAMEM_MB * 1048576 < VGAMEM_BYTES )); do
     VGAMEM_MB=$(( VGAMEM_MB * 2 ))
 done
 
+# ОЗУ гостя — наибольшая степень двойки в МиБ, строго меньшая половины
+# общего объёма ОЗУ хоста. Так при 4 ГиБ хост отдаёт 1 ГиБ, при 8 ГиБ — 2 ГиБ,
+# при 16 ГиБ — 4 ГиБ; остальная память остаётся хосту.
+detect_ram_mb() {
+    local key value mem_kib="" mem_mib guest_mib
+    while read -r key value _; do
+        if [[ "$key" == "MemTotal:" ]]; then
+            mem_kib=$value
+            break
+        fi
+    done < /proc/meminfo
+    [[ "$mem_kib" =~ ^[0-9]+$ && "$mem_kib" -gt 0 ]] ||
+        die "Не удалось определить объём ОЗУ хоста"
+    mem_mib=$(( mem_kib / 1024 ))
+    guest_mib=512
+    while (( guest_mib * 4 < mem_mib )); do
+        guest_mib=$(( guest_mib * 2 ))
+    done
+    (( guest_mib * 2 < mem_mib )) ||
+        die "Недостаточно ОЗУ хоста для запуска виртуальной машины"
+    printf '%s\n' "$guest_mib"
+}
+VM_RAM_MB=$(detect_ram_mb)
+
 CD_DRIVE=()
 CD_DEVICE=()
 HD0_DEVICE=(-device virtio-blk-pci,drive=hd0,bus=pcie.0,addr=3,bootindex=1)
+HD1_DEVICE=(-device virtio-blk-pci,drive=hd1,bus=pcie.0,addr=4)
 if [[ "$REPAIR" == 1 ]]; then
     CD_DRIVE=(
         -drive id=cd0,file="$ISO",format=raw,if=none,media=cdrom,readonly=on
@@ -114,6 +139,7 @@ if [[ "$REPAIR" == 1 ]]; then
 fi
 
 qemu_pid=""
+
 cleanup() {
     local _
     if [[ -n "$qemu_pid" ]] && kill -0 "$qemu_pid" 2>/dev/null; then
@@ -130,6 +156,7 @@ cleanup() {
     fi
     qemu_pid=""
 }
+
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
@@ -150,13 +177,14 @@ set +e
     -drive if=pflash,format=raw,file="$OVMF_VARS",cache=writethrough \
     -cpu "$CPU_ARCH,check=off,vendor=GenuineIntel,model-id=$CPU_MODEL @ $FREQ,hv-relaxed,hv-vapic,hv-time,hv-spinlocks=0x1fff" \
     -smp "$VM_VCPUS,sockets=1,cores=$VM_CORES,threads=$VM_THREADS" \
-    -m 4096 \
+    -m "$VM_RAM_MB" \
+    -mem-prealloc \
     -rtc base=localtime,driftfix=slew \
     -global ICH9-LPC.disable_s3=1 \
     -global ICH9-LPC.disable_s4=1 \
     -device VGA,vgamem_mb=$VGAMEM_MB,edid=on,xres=$VGA_XRES,yres=$VGA_YRES,xmax=$VGA_XRES,ymax=$VGA_YRES,bus=pcie.0,addr=2 \
     -device ich9-usb-uhci1,id=usb,bus=pcie.0,addr=1d.0 \
-    -device usb-mouse,bus=usb.0 \
+    -device usb-tablet,bus=usb.0 \
     -audiodev pipewire,id=snd0 \
     -device ich9-intel-hda,id=hda,bus=pcie.0,addr=1b.0 \
     -device hda-duplex,bus=hda.0,audiodev=snd0 \
@@ -164,7 +192,7 @@ set +e
     "${CD_DRIVE[@]}" \
     -drive id=hd1,file="$EXT",format=raw,if=none,cache=none,aio=native,discard=ignore,rerror=stop,werror=stop \
     "${HD0_DEVICE[@]}" \
-    -device virtio-blk-pci,drive=hd1,bus=pcie.0,addr=4 \
+    "${HD1_DEVICE[@]}" \
     "${CD_DEVICE[@]}" \
     -display "sdl,full-screen=$SDL_FULLSCREEN" &
 qemu_pid=$!
@@ -184,5 +212,5 @@ if [[ "$rc" == 0 ]]; then
 fi
 exit "$rc"
 
-# 2027-01-01T06:18:20
-# sha256: 19b3c92165343ef435c21ec7b8a2c780fd16a434b951a2ca1bcfda3b7ac515a9
+# 2027-01-02T13:50:52
+# sha256: 8bbe4db0569a3ac8a82bc14d502aa4feab700b364092cc6749e53d73285c7ade
