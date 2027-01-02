@@ -1,0 +1,139 @@
+.TH QEMU.SH 1 "2027-01-02" "Ichlasstadt" "Служебные реализации"
+.SH NAME
+qemu.sh \- обёртка для встроенного бинарника QEMU
+.SH SYNOPSIS
+.B init.sh qemu
+.RI [ АРГУМЕНТЫ QEMU... ]
+.SH DESCRIPTION
+Подкоманда
+.BR "init.sh qemu" ,
+реализованная в
+.IR usr/libexec/ichlasstadt/qemu.sh ,
+находит встроенный дистрибутив QEMU в
+.IR opt/qemu/ ,
+запускает
+.I AppRun
+по абсолютному пути со всеми переданными аргументами и не меняет рабочий
+каталог, поэтому относительные пути в аргументах QEMU разрешаются относительно
+текущего каталога вызывающего процесса.
+.PP
+Обёртка всегда выставляет переменную окружения
+.B SDL_VIDEO_X11_WMCLASS=Ichlasstadt
+(класс окна SDL при запуске через X11/XWayland), даже если SDL-дисплей не
+выбран. Если в аргументах явно выбран SDL-дисплей (например,
+"\fB\-display sdl,full\-screen=off\fR"), обёртка дополнительно выбирает видеодрайвер SDL
+.B x11
+(в KDE Plasma 6 это XWayland) и запускает
+.IR usr/libexec/ichlasstadt/window-decorate.sh ,
+который задаёт окну заголовок
+.B Ichlasstadt
+и иконку из
+.I usr/share/ichlasstadt/icon.xprop
+через
+.BR xprop (1)
+и
+.IR usr/libexec/ichlasstadt/icon-set.py .
+Для работы декоратора нужны
+.BR xprop (1) ,
+.BR python3 (1)
+и
+.IR libX11.so.6 .
+.PP
+Встроенный дистрибутив QEMU в
+.I opt/qemu/
+— сторонний бандл, который может и будет обновляться со временем независимо
+от остального кода проекта; остальная часть Ichlasstadt является монолитом.
+.PP
+При вызове из
+.B usr/bin/init.sh run
+обёртка по внутренним переменным окружения также вызывает
+.IR usr/libexec/ichlasstadt/ovmf.sh
+для восстановления
+.I var/lib/ichlasstadt/OVMF_VARS.fd
+и применяет правило KWin для окна SDL непосредственно перед
+.BR exec (1)
+AppRun — уже после проверок
+.IR diskctl.sh .
+При прямом
+.B init.sh qemu
+эти переменные не задаются, и обёртка только готовит окружение окна.
+.PP
+.B usr/bin/init.sh run
+использует эту же обёртку для запуска виртуальной машины через
+.BR diskctl.sh (1).
+.SH OPTIONS
+У
+.B qemu.sh
+нет собственных опций. Все аргументы без изменений передаются встроенному
+лаунчеру QEMU
+.B AppRun
+; например,
+.B \-\-version
+или
+.B \-device
+интерпретируются самим QEMU.
+.PP
+Пользовательский вызов выполняется через
+.BR "./init.sh qemu" ;
+.B usr/libexec/ichlasstadt/qemu.sh
+— служебная реализация обёртки, также используемая из
+.BR "usr/bin/init.sh run" .
+Прямой запуск
+.I usr/libexec/ichlasstadt/qemu.sh
+завершается с кодом 1: скрипт требует внутренний маркер
+.BR ICHLASSTADT_INTERNAL=1 ,
+который экспортирует
+.BR init.sh .
+.SH FILES
+.TP
+.I opt/qemu/AppRun
+Исполняемый лаунчер встроенного дистрибутива QEMU.
+.TP
+.I usr/share/ichlasstadt/icon.png
+Исходный значок проекта.
+.TP
+.I usr/share/ichlasstadt/icon.xprop
+Данные значка 64x64 для окна X11, подготовленные из
+.IR usr/share/ichlasstadt/icon.png .
+.TP
+.I usr/libexec/ichlasstadt/window-decorate.sh
+Поиск окна QEMU по PID и установка заголовка и иконки X11.
+.TP
+.I usr/libexec/ichlasstadt/icon-set.py
+Установка свойства
+.B _NET_WM_ICON
+окна X11.
+.TP
+.I usr/libexec/ichlasstadt/ovmf.sh
+Восстановление переменных UEFI перед запуском VM через
+.BR "init.sh run" .
+.SH REQUIREMENTS
+Подкоманда
+.B init.sh qemu
+требует
+.BR bash ,
+.BR readlink ,
+.BR dirname
+и встроенный дистрибутив QEMU в
+.IR opt/qemu/ .
+Для окон SDL дополнительно нужны
+.BR xprop (1) ,
+.BR python3 (1)
+и
+.IR libX11.so.6 .
+.SH EXIT STATUS
+Возвращает код выхода QEMU либо завершается с ненулевым кодом, если
+.I opt/qemu/AppRun
+отсутствует или не является исполняемым файлом, либо недоступен
+.IR opt/qemu/AppRun.sh .
+.SH EXAMPLES
+.TP
+.B ./init.sh qemu --version
+Показать версию встроенного QEMU.
+.TP
+.B ./init.sh qemu -device VGA,help
+Показать свойства устройства VGA.
+.SH SEE ALSO
+.BR init.sh (1),
+.BR diskctl.sh (1),
+.BR ichlasstadt (7)

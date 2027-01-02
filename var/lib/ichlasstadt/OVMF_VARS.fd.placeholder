@@ -1,6 +1,0 @@
-Тип: изменяемый NVRAM OVMF (переменные UEFI), 131072 байта (128 КиБ)
-Файл: OVMF_VARS.fd
-Совместимость: share/ichlasstadt/uefi/OVMF_CODE.fd и OVMF_VARS.orig.fd
-Создаётся локально из share/ichlasstadt/uefi/OVMF_VARS.orig.fd перед запуском.
-Примечание: в репозиторий не входит, так как содержит локальное состояние
-NVRAM и загрузочные записи.

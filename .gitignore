@@ -10,6 +10,16 @@
 /opt/portprotonqt/*
 !/opt/portprotonqt/PLACEHOLDER
 
+# Локально установленные нативные программы и игры
+!/opt/native/
+/opt/native/*
+!/opt/native/software/
+/opt/native/software/*
+!/opt/native/software/PLACEHOLDER
+!/opt/native/games/
+/opt/native/games/*
+!/opt/native/games/PLACEHOLDER
+
 # Локальные образы дисков и рабочие файлы OVMF (включая NVRAM)
 /var/lib/ichlasstadt/*
 !/var/lib/ichlasstadt/*.placeholder
@@ -22,17 +32,6 @@
 /var/opt/native/*
 !/var/opt/native/PLACEHOLDER
 
-# Локально установленные нативные программы и игры для Linux
-/usr/*
-!/usr/local/
-/usr/local/*
-!/usr/local/software/
-!/usr/local/games/
-/usr/local/software/*
-!/usr/local/software/PLACEHOLDER
-/usr/local/games/*
-!/usr/local/games/PLACEHOLDER
-
 # Установочные ISO и образы дисков подставляются локально
 *.iso
 *.img
@@ -41,8 +40,8 @@
 # Личные файлы пользователя
 /home/*
 
-# Журналы, отчёты и архивы установки
-/var/log/ichlasstadt/*
+# Архивы установки и резервные копии
+/var/backups/ichlasstadt/*
 
 # Локальные метаданные KDE с абсолютными путями
 /.directory

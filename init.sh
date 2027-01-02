@@ -1,1 +1,1 @@
-bin/init.sh
+usr/bin/init.sh
